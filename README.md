@@ -72,7 +72,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - Each held-out split had 7 false accusations in 440 simulated cases (1.6%, Wilson 95% interval 0.77%–3.25%). All were shared-question-only or setter-memory cases. A fit cannot establish who leaked a paper. See [evaluation results](docs/evaluation/report.md) and [attribution notes](docs/attribution.md).
 - If both external trustees are unavailable, valid checkpoints pause. Witnesses can detect a rewrite relative to retained history. A checkpoint covers recorded events only. See [checkpoint format](docs/formats.md#transparency-log).
 - Boot checks cover what started. A runtime compromise can escape them. The file-check fallback trusts the terminal’s reported measurement and can be fooled by a terminal that controls its signing key. The terminal's verified-boot demo uses a software TPM. The AWS hub test used NitroTPM, but its instances are deleted and its key does not yet take part in unlocking. See [terminal OS limits](os/README.md#limits), [AWS run limits](docs/kms-release.md#what-this-does-not-show) and [file-check limits](os/README.md#file-check-fallback).
-- Setup sees every paper, key and share, so run it on an offline machine and give each holder and centre only its own files.
+- Setup sees every paper, key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each candidate key to its own exam PC and delete it from the setup machine.
 - The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
 - The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
 - The exam screen has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
@@ -112,7 +112,7 @@ uv run python -m ghostpaper.hub --centre exam/centres/C001
 
 ```bash
 uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hub 127.0.0.1:8001 \
-  --id C001-001 --key exam/centres/C001/terminals/C001-001.key --ca exam/centres/C001/tls/board-ca.pem
+  --id C001-001 --key exam/terminals/C001/C001-001.key --ca exam/centres/C001/tls/board-ca.pem
 ```
 
 **7. Centre: finish.** On the operator page press **Close**, then **Send**. The board page lists the upload as accepted.

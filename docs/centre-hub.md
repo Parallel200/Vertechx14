@@ -27,7 +27,7 @@ Start a candidate's screen with that candidate's key, then open `http://127.0.0.
 
 ```sh
 uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hub 127.0.0.1:8001 \
-  --id C042-001 --key exam/centres/C042/terminals/C042-001.key --ca exam/centres/C042/tls/board-ca.pem
+  --id C042-001 --key exam/terminals/C042/C042-001.key --ca exam/centres/C042/tls/board-ca.pem
 ```
 
 ## If something goes wrong
@@ -42,6 +42,8 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 
 ## Limits
 
+- Setup creates all keys, so run it on an offline machine. Give each candidate key only to its own exam PC,
+  then delete the key from the setup machine.
 - The app checks the PINs. They are not part of the encryption key, so a stolen hub folder together with the
   release opens that centre's paper. The wait after wrong PINs is also a check in the app, and someone who can
   edit the centre folder can reset it.
