@@ -1,0 +1,395 @@
+{
+  "settings": {
+    "profile": "VTX14",
+    "bank_seed": 0,
+    "main_papers": 500,
+    "per_kind": 40,
+    "overlap_cap": 8,
+    "max_edit_percent": 10,
+    "max_decoy_percent": 20,
+    "contingency_papers": 6
+  },
+  "thresholds": {
+    "matcher": {
+      "REPHRASED_SIM": 0.55,
+      "NEAR_SIM": 0.75,
+      "DOUBTFUL_SIM": 0.35,
+      "STYLE_SIM": 0.3,
+      "AMBIGUOUS_MARGIN": 0.02,
+      "MIXED_SHARE": 0.8,
+      "MIXED_MIN_EXTRA": 2
+    },
+    "confidence": {
+      "SHORTLIST": 10,
+      "MAX_PAPERS": 3,
+      "EPS": 0.05,
+      "EXTRA_PAPER_PENALTY": 5.0,
+      "CONFIRMED_WEIGHT": 1.0,
+      "REPHRASED_WEIGHT": 0.8,
+      "CONTRADICTION_FACTOR": 0.5,
+      "CONFIDENT": 0.9,
+      "MIN_MATCHED": 4,
+      "MAX_UNEXPLAINED": 0.4
+    },
+    "keys": {
+      "KEY_ALPHA": 1e-06,
+      "KEY_MARGIN": 2
+    }
+  },
+  "splits": {
+    "dev": {
+      "label": "Dev \u00b7 reference only",
+      "paper_seed": 0,
+      "leak_seed_range": [
+        0,
+        99
+      ],
+      "used_leak_seed_range": [
+        0,
+        39
+      ],
+      "false_accusation_wilson_95": [
+        0.0048633645028335875,
+        0.026322227887457035
+      ],
+      "abstention_wilson_95": [
+        0.5788660199434311,
+        0.6689702238637038
+      ],
+      "by_kind": {
+        "single": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "mixed": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "setter_memory": {
+          "n": 40,
+          "correct": 38,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 2,
+          "total_abstentions": 38
+        },
+        "template_fabricated": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "adversarial_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "benign_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "answer_key_only": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "no_source": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "shared_question_only": {
+          "n": 40,
+          "correct": 37,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 3,
+          "total_abstentions": 37
+        },
+        "outside_shortlist": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "framing": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        }
+      },
+      "overall": {
+        "n": 440,
+        "correct": 435,
+        "partial": 0,
+        "abstained": 0,
+        "false_accusation": 5,
+        "total_abstentions": 275
+      }
+    },
+    "test_b": {
+      "label": "Test B \u00b7 same papers, new leaks",
+      "paper_seed": 0,
+      "leak_seed_range": [
+        1000,
+        1499
+      ],
+      "used_leak_seed_range": [
+        1000,
+        1039
+      ],
+      "false_accusation_wilson_95": [
+        0.007727265610225777,
+        0.03247055382759702
+      ],
+      "abstention_wilson_95": [
+        0.5742537893387514,
+        0.6645702274208514
+      ],
+      "by_kind": {
+        "single": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "mixed": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "setter_memory": {
+          "n": 40,
+          "correct": 38,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 2,
+          "total_abstentions": 38
+        },
+        "template_fabricated": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "adversarial_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "benign_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "answer_key_only": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "no_source": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "shared_question_only": {
+          "n": 40,
+          "correct": 35,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 5,
+          "total_abstentions": 35
+        },
+        "outside_shortlist": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "framing": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        }
+      },
+      "overall": {
+        "n": 440,
+        "correct": 433,
+        "partial": 0,
+        "abstained": 0,
+        "false_accusation": 7,
+        "total_abstentions": 273
+      }
+    },
+    "test_a": {
+      "label": "Test A \u00b7 new papers, new leaks",
+      "paper_seed": 1,
+      "leak_seed_range": [
+        2000,
+        2499
+      ],
+      "used_leak_seed_range": [
+        2000,
+        2039
+      ],
+      "false_accusation_wilson_95": [
+        0.007727265610225777,
+        0.03247055382759702
+      ],
+      "abstention_wilson_95": [
+        0.5742537893387514,
+        0.6645702274208514
+      ],
+      "by_kind": {
+        "single": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "mixed": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "setter_memory": {
+          "n": 40,
+          "correct": 39,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 1,
+          "total_abstentions": 39
+        },
+        "template_fabricated": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "adversarial_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "benign_near_miss": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "answer_key_only": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 0
+        },
+        "no_source": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "shared_question_only": {
+          "n": 40,
+          "correct": 34,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 6,
+          "total_abstentions": 34
+        },
+        "outside_shortlist": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        },
+        "framing": {
+          "n": 40,
+          "correct": 40,
+          "partial": 0,
+          "abstained": 0,
+          "false_accusation": 0,
+          "total_abstentions": 40
+        }
+      },
+      "overall": {
+        "n": 440,
+        "correct": 433,
+        "partial": 0,
+        "abstained": 0,
+        "false_accusation": 7,
+        "total_abstentions": 273
+      }
+    }
+  }
+}

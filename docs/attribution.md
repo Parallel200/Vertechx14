@@ -119,3 +119,5 @@ A fit identifies the evidence it matches, for example **fits committed paper
 P0217**. A verified claim can name the centre assigned that paper, and a shuffled
 answer-key fit can identify the candidate copy. These statements describe paper or
 copy compatibility. They do not attribute the disclosure to a centre or person.
+
+See the [held-out leak evaluation](evaluation/report.md) for measured attribution outcomes.

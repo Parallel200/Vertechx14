@@ -15,7 +15,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx", "pytest", "ruff"]
+dev = [
+    "httpx",
+    "matplotlib>=3.11.2",
+    "pytest",
+    "ruff",
+]
 
 [build-system]
 requires = ["hatchling"]
