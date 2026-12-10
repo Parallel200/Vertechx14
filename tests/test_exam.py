@@ -1,4 +1,5 @@
 import json
+import re
 from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -20,6 +21,9 @@ from ghostpaper.integrity.close_record import RECORD_SIZE, sheet_leaf, verify_re
 from ghostpaper.release.shares import exam_tag
 from ghostpaper.sealing.terminals import approve_terminal
 from ghostpaper.terminal.exam import DIRECTORY, create_app, sign_sheet
+
+DEMO_CSS = DIRECTORY.parent / "demo" / "static" / "demo.css"
+TERMINAL_CSS = DIRECTORY / "static" / "style.css"
 
 CANDIDATE = "C042-001"
 BANK = make_bank(0)
@@ -191,10 +195,77 @@ def make_terminal(session, terminal_key):
     hub_app.state.terminal_gate = hub_app.state.exam = None
 
 
+def test_terminal_stylesheet_matches_the_shared_stylesheet():
+    assert TERMINAL_CSS.read_bytes() == DEMO_CSS.read_bytes(), (
+        "copy ghostpaper/demo/static/demo.css to ghostpaper/terminal/static/style.css"
+    )
+
+
+def test_terminal_stylesheet_is_measured():
+    manifest = approve_terminal(DIRECTORY, Ed25519PrivateKey.generate())
+    assert manifest["files"]["static/style.css"] == sha256(TERMINAL_CSS.read_bytes()).hexdigest()
+
+
+def test_terminal_serves_its_stylesheet(make_terminal):
+    response = make_terminal().get("/style.css")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/css; charset=utf-8"
+    assert response.content == TERMINAL_CSS.read_bytes()
+
+
+def test_waiting_page_shows_the_hub_reason(terminal_key):
+    reason = "The exam has not started"
+
+    def send(address, path, body):
+        return 503, {"detail": reason}
+
+    terminal = TestClient(create_app(CANDIDATE, terminal_key, "hub", send=send))
+    response = terminal.get("/", headers={"Accept": "text/html"})
+    assert response.status_code == 503
+    assert '<link rel="stylesheet" href="/style.css">' in response.text
+    assert not re.search(r"https?://", response.text, re.IGNORECASE)
+    assert "<style" not in response.text
+    assert 'class="state-waiting"' in response.text
+    assert "The exam is not ready" in response.text
+    assert reason in response.text
+    assert "Try again" in response.text
+
+
+def test_shared_stylesheet_text_contrast():
+    colours = dict(re.findall(r"--([a-z-]+):\s*#([0-9a-fA-F]{6});", DEMO_CSS.read_text()))
+
+    def luminance(hex_colour):
+        channels = [int(hex_colour[index : index + 2], 16) / 255 for index in (0, 2, 4)]
+        red, green, blue = [
+            channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in channels
+        ]
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    pairs = [
+        (text, background)
+        for text in ("ink", "muted", "accent", "ok", "warn", "bad")
+        for background in ("surface", "tint")
+    ]
+    pairs.append(("surface", "accent"))  # primary button label
+    for text, background in pairs:
+        dark, light = sorted((luminance(colours[text]), luminance(colours[background])))
+        ratio = (light + 0.05) / (dark + 0.05)
+        assert ratio >= 4.5, f"--{text} on --{background} has contrast {ratio:.2f}:1"
+
+
 def test_candidate_answers_on_the_terminal(session, make_terminal):
     terminal = make_terminal()
     page = terminal.get("/").text
+    assert '<link rel="stylesheet" href="/style.css">' in page
+    assert not re.search(r"https?://", page, re.IGNORECASE)
+    assert "<style" not in page
+    assert '<form id="exam">' in page
+    assert 'id="status" role="status"' in page
+    assert 'id="progress" class="status" aria-live="polite">0 of 90 answered' in page
     assert page.count("<fieldset>") == 90
+    radios = re.findall(r'<input type="radio" name="([^"]+)" value="([^"]+)">', page)
+    assert sorted(radios) == sorted((qid, choice) for qid in QIDS for choice in "ABCD")
     assert BANK.get(QIDS[0]).text in page
     result = terminal.post("/submit", json={"answers": {QIDS[0]: "D"}})
     assert result.json()["status"] == "submitted"
