@@ -1,5 +1,32 @@
 """Leak matching, confidence/abstention and the leak simulator."""
 
+from .claims import ClaimCheck, check_claim, make_claim_bundle
+from .confidence import (
+    CONFIDENT,
+    CONFIRMED_WEIGHT,
+    CONTRADICTION_FACTOR,
+    EPS,
+    EXTRA_PAPER_PENALTY,
+    MAX_PAPERS,
+    MAX_UNEXPLAINED,
+    MIN_MATCHED,
+    REPHRASED_WEIGHT,
+    SHORTLIST,
+    AttributionResult,
+    attribute,
+    attribute_leak,
+)
+from .facts import Fact, FactCheck, compare_facts, parse_facts
+from .keys import (
+    KEY_ALPHA,
+    KEY_MARGIN,
+    KeyLeakResult,
+    KeyMatch,
+    candidate_keys_from_hub_db,
+    match_key_leak,
+    paper_key,
+    parse_key_leak,
+)
 from .matcher import (
     AMBIGUOUS_MARGIN,
     DOUBTFUL_SIM,
@@ -15,6 +42,34 @@ from .matcher import (
 from .normalise import normalise, numbers, split_leak
 
 __all__ = [
+    "CONFIDENT",
+    "CONFIRMED_WEIGHT",
+    "CONTRADICTION_FACTOR",
+    "EPS",
+    "EXTRA_PAPER_PENALTY",
+    "KEY_ALPHA",
+    "KEY_MARGIN",
+    "MAX_PAPERS",
+    "MAX_UNEXPLAINED",
+    "MIN_MATCHED",
+    "REPHRASED_WEIGHT",
+    "SHORTLIST",
+    "AttributionResult",
+    "ClaimCheck",
+    "Fact",
+    "FactCheck",
+    "KeyLeakResult",
+    "KeyMatch",
+    "attribute",
+    "attribute_leak",
+    "candidate_keys_from_hub_db",
+    "check_claim",
+    "compare_facts",
+    "make_claim_bundle",
+    "match_key_leak",
+    "paper_key",
+    "parse_facts",
+    "parse_key_leak",
     "AMBIGUOUS_MARGIN",
     "DOUBTFUL_SIM",
     "MIXED_MIN_EXTRA",

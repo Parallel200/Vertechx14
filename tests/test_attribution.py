@@ -142,6 +142,6 @@ def test_cli(exam, tmp_path):
         capture_output=True,
         text=True,
     ).stdout.splitlines()
-    assert output[0].startswith(f"fits {paper['paper_id']}: 14 of 14 questions; next best ")
+    assert output[0].startswith(f"fits committed paper {paper['paper_id']} (confidence ")
     assert output[2] == f"{paper['paper_id']}  14"
     assert output[8] == f"1  confirmed  {paper['qids'][0]}  1.000"

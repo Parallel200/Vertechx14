@@ -1,13 +1,15 @@
 """Match leaked questions to the bank and score committed-paper coverage."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from heapq import nsmallest
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ghostpaper.bank import Bank
+from ghostpaper.integrity.commitment import paper_hash
 
+from .facts import _split_options, compare_facts
 from .normalise import normalise, numbers, split_leak
 
 # Cosine similarity floors for matching facts, changed facts, uncertainty and style.
@@ -33,6 +35,7 @@ class QuestionVerdict:
     candidates: list[tuple[str, float]]
     in_papers: bool
     reason: str
+    contradictions: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -45,10 +48,16 @@ class LeakReport:
     next_best_count: int
     mixed: bool
     summary: str
+    bank_size: int = field(default=0, repr=False)
+    paper_qids: dict[str, frozenset[str]] = field(default_factory=dict, repr=False)
+    paper_hashes: dict[str, bytes] = field(default_factory=dict, repr=False)
 
 
 class LeakMatcher:
     def __init__(self, bank: Bank, papers: list[dict]) -> None:
+        self._bank = bank
+        self._paper_qids = {paper["paper_id"]: frozenset(paper["qids"]) for paper in papers}
+        self._paper_hashes = {paper["paper_id"]: paper_hash(paper) for paper in papers}
         self._qids = [question.qid for question in bank.questions]
         self._exact: dict[str, list[str]] = defaultdict(list)
         self._fact_rows: dict[tuple[str, ...], list[int]] = defaultdict(list)
@@ -73,8 +82,9 @@ class LeakMatcher:
 
     def match_question(self, text: str, position: int = 1) -> QuestionVerdict:
         """Classify a question, using fact equality to choose between similar templates."""
-        cleaned = normalise(text)
-        leaked_numbers = numbers(text)
+        stem, _ = _split_options(text)
+        cleaned = normalise(stem)
+        leaked_numbers = numbers(stem)
         leaked_facts = Counter(leaked_numbers)
 
         def overlap(qid: str) -> float:
@@ -100,6 +110,9 @@ class LeakMatcher:
                 candidates,
                 bool(qid and self._qid_papers.get(qid)),
                 reason,
+                compare_facts(text, self._bank.get(qid)).contradictions
+                if qid and verdict in _MATCHES
+                else [],
             )
 
         if not cleaned or self._matrix is None:
@@ -164,7 +177,9 @@ class LeakMatcher:
     def match_leak(self, leak: str | list[str]) -> LeakReport:
         """Score each committed paper by the distinct matching bank questions it contains."""
         questions = (
-            split_leak(leak) if isinstance(leak, str) else [text.strip() for text in leak if text.strip()]
+            split_leak(leak, keep_options=True)
+            if isinstance(leak, str)
+            else [text.strip() for text in leak if text.strip()]
         )
         verdicts = [self.match_question(text, position) for position, text in enumerate(questions, start=1)]
         matched, coverage = self._coverage(verdicts)
@@ -195,6 +210,9 @@ class LeakMatcher:
             next_best_count,
             mixed,
             summary,
+            len(self._qids),
+            self._paper_qids.copy(),
+            self._paper_hashes.copy(),
         )
 
     def explain_top_papers(self, report: LeakReport) -> dict[str, list[QuestionVerdict]]:
