@@ -41,13 +41,21 @@ The main charges are one `t4g.small`, its 16 GB gp3 root disk, and one public IP
 
 ## Redeploy after merging to main
 
-From `deploy/terraform`, send a Systems Manager Run Command. Set `--region` to match `terraform.tfvars`.
+The instance has no SSH, no Systems Manager access and no IAM role, so nobody can log in to it. To deploy the latest `git_ref`, replace it. The Elastic IP and both URLs stay the same.
 
 ```bash
-aws ssm send-command --region ap-south-1 \
-  --instance-ids "$(terraform output -raw instance_id)" \
-  --document-name AWS-RunShellScript \
-  --parameters '{"commands":["set -eu","cd /opt/ghostpaper","git fetch --depth 1 origin main","git checkout --detach FETCH_HEAD","docker compose up -d --build --force-recreate"]}'
+terraform apply -replace=aws_instance.web
 ```
 
-Check the command status in Systems Manager, then repeat the two HTTPS checks. For first-boot errors, inspect `/var/log/cloud-init-output.log` through Session Manager. To deploy a different branch or tag, change `git_ref` in `terraform.tfvars` and run `terraform apply` again. This replaces the instance and its disk while retaining the Elastic IP.
+This deletes the old disk, including its TLS certificates, so Caddy requests new ones. Let's Encrypt limits repeated certificates for the same hostname, so avoid replacing the instance many times in one day.
+
+## Debug the first boot
+
+Read the boot log from outside. AWS can take a few minutes to publish it.
+
+```bash
+aws ec2 get-console-output --region ap-south-1 --latest --output text \
+  --instance-id "$(terraform output -raw instance_id)"
+```
+
+To deploy a different branch or tag, change `git_ref` in `terraform.tfvars` and run `terraform apply`.

@@ -9,6 +9,6 @@ output "hub_url" {
 }
 
 output "instance_id" {
-  description = "EC2 instance ID for Systems Manager"
+  description = "EC2 instance ID, for reading the console output"
   value       = aws_instance.web.id
 }
