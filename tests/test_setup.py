@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from shutil import copytree
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ghostpaper.board.keys import KeyRegistry
 from ghostpaper.exam_folder import CONTINGENCY_SLOT, MAIN_SLOT, load_board, load_centre, load_holders
@@ -32,6 +33,22 @@ def quorum(folder, slot, trustees=3):
     holders = load_holders(folder)
     assert [holder.name for holder in holders][::5] == ["trustee-1", "time-service-1"]
     return [holder.shares[slot] for holder in holders[:trustees] + holders[5:7]]
+
+
+def test_candidate_private_keys_are_outside_centre_folders(exam):
+    folder, _ = exam
+    centres = folder / "centres"
+    private_keys = {path: path.read_bytes() for path in (folder / "terminals").rglob("*.key")}
+    assert len(private_keys) == 6
+    public_keys = {}
+    for path, raw in private_keys.items():
+        public_path = centres / path.parent.name / "terminals" / path.with_suffix(".pub").name
+        public_keys[public_path] = Ed25519PrivateKey.from_private_bytes(raw).public_key().public_bytes_raw()
+    assert {path: path.read_bytes() for path in centres.glob("*/terminals/*.pub")} == public_keys
+    for path in centres.rglob("*"):
+        if path.is_file():
+            contents = path.read_bytes()
+            assert all(raw not in contents for raw in private_keys.values()), path
 
 
 def test_reloaded_centre_still_waits_after_wrong_pins(exam, tmp_path):

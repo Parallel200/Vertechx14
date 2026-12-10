@@ -56,7 +56,7 @@ def closed_upload(exam, label, slot, tmp_path, terminal_key=None):
         terminals=centre.terminals,
         hub_key=centre.hub_key,
     )
-    key = load_board_key(exam / "centres" / label / "terminals" / f"{candidate}.key")
+    key = load_board_key(exam / "terminals" / label / f"{candidate}.key")
     signed = sign_sheet(session.paper_for(candidate), {qid: "A"}, key)
     if terminal_key is not None:
         session.close()

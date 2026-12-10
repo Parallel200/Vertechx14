@@ -122,7 +122,7 @@ def load_centre(path: Path) -> CentreFolder:
         packages={slot: _read(folder / "package.json") for slot, folder in folders.items()},
         manifests=manifests,
         terminals={
-            key.stem: load_board_key(key).public_key() for key in sorted((path / "terminals").glob("*.key"))
+            key.stem: load_board_public_key(key) for key in sorted((path / "terminals").glob("*.pub"))
         },
         terminal_manifest=_read(path / "terminal-manifest.json"),
     )

@@ -130,7 +130,8 @@ def build(
         save_commitment(commit(assignments, papers, translog=translog), board / "commitment.json")
         for number, label in enumerate(labels, start=1):
             centre = folder / "centres" / label
-            for path in (centre / "contingency", centre / "tls", centre / "terminals"):
+            terminal_keys = folder / "terminals" / label
+            for path in (centre / "contingency", centre / "tls", centre / "terminals", terminal_keys):
                 path.mkdir(parents=True)
             info.save(centre / "exam.json")
             save_key(centre / "board.pub", board_key.public_key())
@@ -145,8 +146,10 @@ def build(
             copyfile(board / "tls" / "board-ca.pem", centre / "tls" / "board-ca.pem")
             for seat in range(1, candidates + 1):
                 candidate, terminal_key = f"{label}-{seat:03}", Ed25519PrivateKey.generate()
-                save_key(centre / "terminals" / f"{candidate}.key", terminal_key)
-                registry.add_terminal(candidate, terminal_key.public_key().public_bytes_raw())
+                public_key = terminal_key.public_key()
+                save_key(terminal_keys / f"{candidate}.key", terminal_key)
+                save_key(centre / "terminals" / f"{candidate}.pub", public_key)
+                registry.add_terminal(candidate, public_key.public_bytes_raw())
 
             for slot, path in ((MAIN_SLOT, centre), (CONTINGENCY_SLOT, centre / "contingency")):
                 paper = papers_of[slot][number - 1]
@@ -222,7 +225,10 @@ def main() -> int:
         print(f"  {label}  {first}  {second}")
     print(f"\n{profile.exam.id}: {args.centres} centres, each with its own sealed paper, in {args.folder}")
     print(f"Time services may release from {args.start.isoformat()}")
-    print("Next: give each holder and centre only its own files, then delete this copy.")
+    print(
+        "Next: give each holder and centre only its own files. "
+        "Move each candidate key to its own exam PC. Then delete this copy."
+    )
     return 0
 
 
