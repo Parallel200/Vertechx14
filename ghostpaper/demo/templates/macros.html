@@ -1,0 +1,7 @@
+{% macro status(ok, good, bad) -%}
+<span class="status {{ 'good' if ok else 'bad' }}"><span aria-hidden="true">{{ '✓' if ok else '✕' }}</span> {{ good if ok else bad }}</span>
+{%- endmacro %}
+
+{% macro hex_value(value) -%}
+<code title="{{ value }}">{{ value[:12] ~ '…' ~ value[-8:] if value|length > 24 else value }}</code>
+{%- endmacro %}

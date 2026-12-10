@@ -1,0 +1,48 @@
+:root {
+  color: #0b0b0b;
+  background: #fff;
+  font: 112.5%/1.55 system-ui, sans-serif;
+  --border: #e7e7e7;
+  --green: #0aac23;
+  --red: #dc3c3d;
+  --gray: #6b6b6b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 1100px; margin: auto; padding: 1.25rem 1.5rem; }
+.site-header { border-bottom: 1px solid var(--border); }
+.header-inner, nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+.header-inner { justify-content: space-between; }
+.brand { font-weight: 750; text-decoration: none; }
+a { color: inherit; text-underline-offset: .22em; }
+nav a { text-decoration: none; }
+nav a:hover, nav a[aria-current] { text-decoration: underline; }
+nav a[aria-current] { font-weight: 700; }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 .65rem; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); margin-top: 1rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1rem; margin-top: 1rem; }
+p { margin: .55rem 0 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+section { border: 1px solid var(--border); border-radius: .4rem; margin: 1rem 0; padding: 1.15rem; }
+.grid section { margin: 0; }
+main { margin-bottom: 2rem; }
+.status { font-weight: 700; }
+.good > span { color: var(--green); }
+.bad > span { color: var(--red); }
+.abstain { color: var(--gray); }
+.action, .selected { border: 1px solid var(--border); border-radius: .3rem; padding: .5rem .75rem; }
+.action { display: inline-block; }
+.selected { border-left: .25rem solid var(--red); margin: .75rem 0; }
+summary { cursor: pointer; font-weight: 650; }
+.question { border-top: 1px solid var(--border); margin: .75rem 0; }
+code { font: .9em ui-monospace, monospace; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; }
+dt { font-weight: 650; }
+dd { margin: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+caption { text-align: left; font-weight: 700; }
+td, th { padding: .65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+figure { margin: 1rem 0; }
+figure svg { width: 100%; height: auto; }

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, hex_value %}
+{% block content %}
+{% set log = scenario.log %}
+<h1>Transparency log</h1>
+<section>
+  <h2>Latest checkpoint</h2>
+  <p>{{ status(log.valid, log.reason, log.reason) }}</p>
+  <dl>
+    <dt>Checkpoint size</dt><dd>{{ log.size }} entries</dd>
+    <dt>Checkpoint root</dt><dd>{{ hex_value(log.root) }}</dd>
+    <dt>Signers</dt><dd>Board{% for signer, role in log.signers.items() %} · {{ signer }} ({{ role }}){% endfor %}</dd>
+    <dt>Readiness</dt><dd>{{ log.readiness }}</dd>
+  </dl>
+</section>
+<h2>Latest entries</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Index</th><th>Event</th><th>Time (UTC)</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for entry in log.entries|reverse %}
+  <tr>
+    <td>{{ entry.seq }}</td><td><code>{{ entry.type }}</code></td><td>{{ entry.time }}</td>
+    <td>{% for key, value in entry.data.items() %}
+      {% if value is not none %}
+      <div>{{ key|replace('_', ' ') }} ·
+        {% if key.endswith('hash') or key.endswith('root') or key.endswith('sha256') %}{{ hex_value(value) }}
+        {% elif value is sequence and value is not string %}{{ value|join(', ') }}
+        {% else %}{{ value }}{% endif %}
+      </div>
+      {% endif %}
+    {% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

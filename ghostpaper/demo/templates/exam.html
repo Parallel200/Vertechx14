@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, hex_value %}
+{% block content %}
+{% set exam = scenario.exam %}
+<h1>Terminal and upload check</h1>
+<section>
+  <h2>Board verification</h2>
+  <p>Signed close record · {{ exam.close_bytes }} bytes · {{ hex_value(exam.close_hex) }}</p>
+  <p>Answers committed · {{ exam.honest.count }} sheets · Root {{ hex_value(exam.honest.root) }}</p>
+  <p>Original upload · {{ status(exam.honest.accepted, 'accepted', 'rejected') }} · {{ exam.honest.reason }}</p>
+  <div{% if edit %} class="selected" id="edited"{% endif %}>
+    <p>Edited upload · {{ status(exam.edited.accepted, 'accepted', 'rejected') }} · {{ exam.edited.reason }}</p>
+    <p>One answer ({{ exam.edited_qid }}) was changed and re-signed by the registered terminal after the hub closed the exam.</p>
+  </div>
+  {% if edit %}<a href="/exam">Clear edited upload highlight</a>{% else %}<a class="action" href="/exam?edit=1#edited">Show edited upload</a>{% endif %}
+</section>
+<section>
+  <h2>Candidate terminal</h2>
+  <p>{{ exam.paper.exam }} · Candidate {{ exam.paper.candidate_id }} · Paper {{ exam.paper.paper_id }} · {{ exam.paper.questions|length }} shuffled questions</p>
+  {% for question in exam.paper.questions %}
+  {% if loop.index == 4 %}<details><summary>Show remaining questions</summary>{% endif %}
+  <article class="question">
+    <h3>Question {{ loop.index }}</h3>
+    <p>{{ question.text }}</p>
+    <ol type="A">{% for option in question.options %}<li>{{ option.text }}</li>{% endfor %}</ol>
+  </article>
+  {% if loop.last and loop.index >= 4 %}</details>{% endif %}
+  {% endfor %}
+</section>
+{% endblock %}

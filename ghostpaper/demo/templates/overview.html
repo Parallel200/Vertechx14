@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block content %}
+<h1>Ghost Paper demo</h1>
+<p>Follow an exam paper from offline release to a witnessed checkpoint.</p>
+<div class="grid overview">
+  <section><h2><a href="/release">Release console</a></h2>
+    <p>{{ status(scenario.release.cases[0].unlocked, 'Unlocked', 'Blocked') }} with both thresholds met. {{ scenario.release.cases[0].bytes }} of {{ scenario.release.byte_limit }} bytes.</p></section>
+  <section><h2><a href="/exam">Terminal and upload check</a></h2>
+    <p>Original {{ status(scenario.exam.honest.accepted, 'accepted', 'rejected') }} · Edit {{ status(scenario.exam.edited.accepted, 'accepted', 'rejected') }}.</p></section>
+  <section><h2><a href="/attribution">Attribution</a></h2>
+    <p>{{ scenario.attribution.examples[0].result.wording }}. Unrelated sample: {{ scenario.attribution.examples[1].result.status }}.</p></section>
+  <section><h2><a href="/fairness">Fairness gate</a></h2>
+    <p>{% for report in scenario.fairness %}{{ status(report.passed, 'PASS', 'FAIL') }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>
+  <section><h2><a href="/log">Transparency log</a></h2>
+    <p>{{ status(scenario.log.valid, 'Valid checkpoint', 'Invalid checkpoint') }} with {{ scenario.log.size }} entries.</p></section>
+</div>
+{% endblock %}

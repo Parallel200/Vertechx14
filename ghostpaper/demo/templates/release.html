@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block content %}
+{% set release = scenario.release %}
+<h1>Release console</h1>
+<p>Both share thresholds must be met before the hub can open the sealed paper with two PINs.</p>
+<div class="grid">
+  {% for case in release.cases %}
+  <section>
+    <h2>{{ case.name }}</h2>
+    {% for group in case.groups %}
+    <h3>{{ group.name }}</h3>
+    <p>{{ status(group.met, 'Threshold met', 'Threshold short') }} · {{ group.holders|length }} of {{ group.threshold }} required</p>
+    <p>{{ group.holders|join(', ') or 'No shares supplied' }}</p>
+    {% endfor %}
+    <p>{{ status(case.unlocked, 'Unlocked', 'Blocked') }} · {{ case.reason }}</p>
+    <p>{{ case.bytes }} of {{ release.byte_limit }} bytes · {{ status(case.bytes <= release.byte_limit, 'fits', 'exceeds limit') }}</p>
+  </section>
+  {% endfor %}
+</div>
+<section>
+  <h2>Offline release code · {{ release.words|length }} words</h2>
+  <p>{{ release.words|join(' · ') }}</p>
+  <p>{{ status(true, 'Round-trip verified', '') }} · The hub opened the paper from the decoded words.</p>
+</section>
+{% endblock %}

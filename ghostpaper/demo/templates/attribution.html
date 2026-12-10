@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, hex_value %}
+{% block content %}
+<h1>Attribution</h1>
+{% for example in scenario.attribution.examples %}
+{% set result = example.result %}
+<section>
+  <h2>{{ example.title }}</h2>
+  <p>{% if result.status == 'fits' %}{{ status(true, result.wording, '') }}{% else %}<span class="status abstain">{{ result.wording }}</span>{% endif %}</p>
+  <p>Confidence {{ '> 99%' if result.confidence >= 0.995 else '%.1f%%'|format(100 * result.confidence) }}</p>
+  {% if result.status == 'fits' %}
+    <p>Matched paper IDs · {{ result.papers|join(', ') }}</p>
+    {% for id, digest in result.paper_hashes.items() %}<p>{{ id }} hash · {{ hex_value(digest) }}</p>{% endfor %}
+  {% endif %}
+  <h3>Ranked alternatives</h3>
+  <ul>
+    {% for ids, probability in result.alternatives %}
+    <li>{{ ids|join(' + ') }} · {{ '> 99%' if probability >= 0.995 else '%.1f%%'|format(100 * probability) }}</li>
+    {% else %}
+    <li>No paper candidates.</li>
+    {% endfor %}
+  </ul>
+  <details>
+    <summary>Per-question verdicts ({{ example.verdicts|length }})</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Question</th><th>Verdict</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {% for item in example.verdicts %}
+          <tr><td>{{ item.position }}. {{ item.text }}</td><td>{{ item.verdict }}{% if item.qid %} · {{ item.qid }}{% endif %}</td><td>{{ item.reason }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+{% endfor %}
+{% set key = scenario.attribution.answer_key %}
+<section>
+  <h2>Answer-key sample</h2>
+  <p>{% if key.status == 'fits' %}{{ status(true, key.wording, '') }}{% else %}<span class="status abstain">{{ key.wording }}</span>{% endif %}</p>
+  <p>{{ key.matches }} of {{ key.n }} letters match · next best {{ key.next_best_k }} · adjusted chance probability {{ '%.2g'|format(key.p_value) }}</p>
+</section>
+{% endblock %}
