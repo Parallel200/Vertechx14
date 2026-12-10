@@ -61,11 +61,15 @@ def deal(profile: Profile, exam: str, slot: int) -> tuple[bytes, list[Share], li
     return strxor(trustee_secret, time_secret), trustees, time_services, hashes
 
 
+def exam_tag(exam: str) -> bytes:
+    return sha256(exam.encode()).digest()[:3]
+
+
 def _header_prefix(exam: str, slot: int) -> bytes:
-    return bytes((VERSION,)) + sha256(exam.encode()).digest()[:3] + bytes((slot,))
+    return bytes((VERSION,)) + exam_tag(exam) + bytes((slot,))
 
 
-def _crc(data: bytes) -> bytes:
+def crc16(data: bytes) -> bytes:
     return crc_hqx(data, 0xFFFF).to_bytes(2, "big")
 
 
@@ -86,13 +90,13 @@ def encode_shares(entries: Sequence[Share], *, exam: str, slot: int, profile: Pr
         share.validate()
         body.append(share.group << 7 | share.index)
         body.extend(share.value)
-    return prefix + _crc(prefix + body) + body
+    return prefix + crc16(prefix + body) + body
 
 
 def decode_shares(message: bytes, *, exam: str, slot: int, profile: Profile) -> list[Share]:
     _check_length(len(message), profile)
     prefix, checksum, body = message[:5], message[5:HEADER_SIZE], message[HEADER_SIZE:]
-    if checksum != _crc(prefix + body):
+    if checksum != crc16(prefix + body):
         raise ValueError("invalid release message CRC")
     if message[0] != VERSION:
         raise ValueError("unsupported release message version")

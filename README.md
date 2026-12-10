@@ -30,3 +30,7 @@ uv run uvicorn ghostpaper.hub.app:app --port 8001     # hub (exam centre)
 | `docs/` | Data formats and architecture notes |
 
 Architecture, threat model and limits: to be completed (#19).
+
+## Credits
+
+- `ghostpaper/release/wordlist.txt`: BIP39 English word list, from trezor/python-mnemonic (MIT licence).
