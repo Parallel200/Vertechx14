@@ -7,9 +7,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .canonical import canonical_json
 from .merkle import inclusion_proof, leaf_hash, merkle_root, verify_inclusion
+
+if TYPE_CHECKING:
+    from .translog import TransparencyLog
 
 
 def paper_hash(paper: dict) -> bytes:
@@ -46,7 +50,11 @@ class Commitment:
 
 
 def commit(
-    assignments: Sequence[dict], papers: Sequence[dict], salts: Sequence[bytes] | None = None
+    assignments: Sequence[dict],
+    papers: Sequence[dict],
+    salts: Sequence[bytes] | None = None,
+    *,
+    translog: "TransparencyLog | None" = None,
 ) -> Commitment:
     """Build a commitment with optional salts supplied in leaf order."""
     papers_by_id = {paper["paper_id"]: paper for paper in papers}
@@ -84,7 +92,10 @@ def commit(
         digest = hashes[paper_id]
         entries.append(assignment_entry(label, digest, version, salt))
         leaves.append((paper_id, digest, version, salt))
-    return Commitment(merkle_root(entries), len(rows), tuple(row[0] for row in rows), tuple(leaves))
+    commitment = Commitment(merkle_root(entries), len(rows), tuple(row[0] for row in rows), tuple(leaves))
+    if translog is not None:
+        translog.append("assignment_root", to_public(commitment))
+    return commitment
 
 
 def prove(commitment: Commitment, label: str) -> tuple[int, list[bytes]]:

@@ -9,6 +9,7 @@ from secrets import token_bytes
 from Crypto.Protocol.SecretSharing import Shamir
 from Crypto.Util.strxor import strxor
 
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import Profile
 
 TRUSTEE = 0
@@ -91,6 +92,32 @@ def encode_shares(entries: Sequence[Share], *, exam: str, slot: int, profile: Pr
         body.append(share.group << 7 | share.index)
         body.extend(share.value)
     return prefix + crc16(prefix + body) + body
+
+
+def publish_shares(
+    entries: Sequence[Share],
+    *,
+    exam: str,
+    slot: int,
+    profile: Profile,
+    translog: TransparencyLog | None = None,
+    contingency_centre: int | None = None,
+) -> bytes:
+    """Encode a release message and log its publication when a log is configured."""
+    message = encode_shares(entries, exam=exam, slot=slot, profile=profile)
+    if translog is not None:
+        data = {
+            "exam": exam,
+            "slot": slot,
+            "trustees": sum(share.group == TRUSTEE for share in entries),
+            "time_services": sum(share.group == TIME_SERVICE for share in entries),
+            "message_sha256": sha256(message).hexdigest(),
+        }
+        if contingency_centre is None:
+            translog.append("shares_published", data)
+        else:
+            translog.append("contingency_release", {**data, "centre": contingency_centre})
+    return message
 
 
 def decode_shares(message: bytes, *, exam: str, slot: int, profile: Profile) -> list[Share]:

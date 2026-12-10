@@ -1,10 +1,13 @@
 """Run the offline release demo with the default exam profile."""
 
+import os
+
 from argon2 import PasswordHasher
 
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
 from ghostpaper.release.code import code_to_words, encode_code, words_to_code
-from ghostpaper.release.shares import combine, deal, encode_shares
+from ghostpaper.release.shares import combine, deal, encode_shares, publish_shares
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
@@ -12,6 +15,8 @@ from ghostpaper.sealing.package import seal
 
 def main() -> None:
     profile = load_profile()
+    translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
+    translog = TransparencyLog(translog_path) if translog_path else None
     exam, slot = profile.exam.id, 1
     trustee_count = profile.release.trustee_threshold
     time_count = profile.release.time_service_threshold
@@ -28,11 +33,14 @@ def main() -> None:
         version=1,
         board_key=board_key,
         share_hashes=share_hashes,
+        translog=translog,
     )
     pins = ("1379", "8264")
     hasher = PasswordHasher()
     hub = HubState(1, device_key, board_key.public_key(), (hasher.hash(pins[0]), hasher.hash(pins[1])))
 
+    quorum = trustees[:trustee_count] + time_services[:time_count]
+    published = publish_shares(quorum, exam=exam, slot=slot, profile=profile, translog=translog)
     scenarios = [
         (trustee_count, time_count, pins),
         (trustee_count - 1, time_count, pins),
@@ -42,9 +50,13 @@ def main() -> None:
     ]
     for trustee_shares, time_shares, entered_pins in scenarios:
         entries = trustees[:trustee_shares] + time_services[:time_shares]
-        message = encode_shares(entries, exam=exam, slot=slot, profile=profile)
+        message = (
+            published if entries == quorum else encode_shares(entries, exam=exam, slot=slot, profile=profile)
+        )
         try:
-            opened = unlock(package, manifest, [message], profile=profile, hub=hub, pins=entered_pins)
+            opened = unlock(
+                package, manifest, [message], profile=profile, hub=hub, pins=entered_pins, translog=translog
+            )
         except ValueError as exc:
             result = f"blocked ({exc})"
         else:
@@ -57,12 +69,13 @@ def main() -> None:
             print(f"Release message: {len(message)} bytes")
 
     print("\nDelivery ladder")
-    quorum = trustees[:trustee_count] + time_services[:time_count]
     code = encode_code(combine(quorum, manifest["share_hashes"], exam, slot, profile), exam, slot)
     phone_words = " ".join(code_to_words(code))
     print(f"SMS/QR ({len(code)} bytes): {code.hex()}")
     print(f"Phone (17 words): {phone_words}")
-    opened = unlock_with_code(package, manifest, words_to_code(phone_words), hub=hub, pins=pins)
+    opened = unlock_with_code(
+        package, manifest, words_to_code(phone_words), hub=hub, pins=pins, translog=translog
+    )
     print(f"Typed words opened {opened.decode()}")
 
     print("Contingency paper for a centre unreachable at release time")
@@ -78,13 +91,30 @@ def main() -> None:
         version=1,
         board_key=board_key,
         share_hashes=share_hashes,
+        translog=translog,
     )
     for count in (trustee_count - 1, trustee_count):
         entries = contingency_trustees[:count] + contingency_time[:time_count]
-        message = encode_shares(entries, exam=exam, slot=contingency_slot, profile=profile)
+        if count == trustee_count:
+            message = publish_shares(
+                entries,
+                exam=exam,
+                slot=contingency_slot,
+                profile=profile,
+                translog=translog,
+                contingency_centre=hub.centre,
+            )
+        else:
+            message = encode_shares(entries, exam=exam, slot=contingency_slot, profile=profile)
         try:
             opened = unlock(
-                contingency_package, contingency_manifest, [message], profile=profile, hub=hub, pins=pins
+                contingency_package,
+                contingency_manifest,
+                [message],
+                profile=profile,
+                hub=hub,
+                pins=pins,
+                translog=translog,
             )
         except ValueError as exc:
             result = f"blocked ({exc})"

@@ -1,4 +1,4 @@
-"""Run the exam loop end to end: generate, commit, seal, release, unlock, answer, close, check, trace."""
+"""Run the exam loop end to end, from paper generation to a witnessed transparency checkpoint."""
 
 import argparse
 import json
@@ -23,11 +23,20 @@ from ghostpaper.hub.app import app as hub_app
 from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.serve import serve
 from ghostpaper.hub.terminals import TerminalGate
-from ghostpaper.integrity import commit, prove, verify_assignment
+from ghostpaper.integrity import canonical_json, commit, prove, verify_assignment
 from ghostpaper.integrity.audit import read_events
 from ghostpaper.integrity.close_record import verify_record
+from ghostpaper.integrity.translog import (
+    CheckpointPolicy,
+    TransparencyLog,
+    TrusteeRoster,
+    Witness,
+    sign_checkpoint,
+    validate_roster,
+    verify_checkpoint,
+)
 from ghostpaper.profile import load_profile
-from ghostpaper.release.shares import deal, encode_shares
+from ghostpaper.release.shares import deal, encode_shares, publish_shares
 from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
@@ -66,6 +75,8 @@ def refused(action: Callable[[], object], reason: str) -> None:
 def run(work: Path) -> None:
     profile = load_profile()
     exam, release = profile.exam.id, profile.release
+    translog = TransparencyLog(work / "translog.jsonl")
+    hub_app.state.translog = board_app.state.translog = translog
 
     step(1, "Generate papers")
     bank = make_bank(0, profile)
@@ -82,7 +93,7 @@ def run(work: Path) -> None:
         {"centre_id": f"C{centre:03d}", "paper_id": paper["paper_id"], "version": 1}
         for centre, paper in paper_of.items()
     ]
-    commitment = commit(assignments, papers)
+    commitment = commit(assignments, papers, translog=translog)
     label = f"C{CENTRE:03d}"
     index, proof = prove(commitment, label)
     salt = commitment.leaves[index][3]
@@ -114,27 +125,31 @@ def run(work: Path) -> None:
             version=1,
             board_key=board_key,
             share_hashes=share_hashes,
+            translog=translog,
         )
     note(f"sealed for centres {', '.join(map(str, sealed))}")
 
-    def open_at(hub: int, package_for: int, trustee_count: int) -> bytes:
-        shares = trustees[:trustee_count] + time_services[: release.time_service_threshold]
-        message = encode_shares(shares, exam=exam, slot=SLOT, profile=profile)
+    def open_at(hub: int, package_for: int, message: bytes) -> bytes:
         package, manifest = sealed[package_for]
-        return unlock(package, manifest, [message], profile=profile, hub=hubs[hub], pins=PINS)
+        return unlock(
+            package, manifest, [message], profile=profile, hub=hubs[hub], pins=PINS, translog=translog
+        )
 
     threshold = release.trustee_threshold
     step(4, f"Release: {threshold} trustees and {release.time_service_threshold} time services")
     note(f"with {threshold - 1} trustees:")
-    refused(lambda: open_at(CENTRE, CENTRE, threshold - 1), f"at least {threshold} trustee")
-    quorum = trustees[:threshold] + time_services[: release.time_service_threshold]
-    size = len(encode_shares(quorum, exam=exam, slot=SLOT, profile=profile))
-    note(f"full quorum fits in one {size}-byte message")
+    times = time_services[: release.time_service_threshold]
+    short = encode_shares(trustees[: threshold - 1] + times, exam=exam, slot=SLOT, profile=profile)
+    refused(lambda: open_at(CENTRE, CENTRE, short), f"at least {threshold} trustee")
+    message = publish_shares(
+        trustees[:threshold] + times, exam=exam, slot=SLOT, profile=profile, translog=translog
+    )
+    note(f"full quorum fits in one {len(message)}-byte message")
 
     step(5, "Unlock at the centre")
     note(f"centre {OTHER_CENTRE} tries centre {CENTRE}'s package:")
-    refused(lambda: open_at(OTHER_CENTRE, CENTRE, threshold), "centre")
-    paper = open_at(CENTRE, CENTRE, threshold)
+    refused(lambda: open_at(OTHER_CENTRE, CENTRE, message), "centre")
+    paper = open_at(CENTRE, CENTRE, message)
     note(f"centre {CENTRE} opened its own paper ({len(paper)} bytes)")
 
     step(6, "Answer on a terminal")
@@ -150,6 +165,7 @@ def run(work: Path) -> None:
         paper=paper,
         terminals=terminals,
         hub_key=hub_key,
+        translog=translog,
     )
     manifest = approve_terminal(DIRECTORY, board_key)
     hub_app.state.terminal_gate = TerminalGate(board_key.public_key(), manifest, terminals)
@@ -225,6 +241,48 @@ def run(work: Path) -> None:
     note(f"{LEAKED_QUESTIONS} leaked questions, out of order: {report.summary}")
     note(f"the published commitment shows {report.best} was assigned to centre {CENTRE}")
     note("this is a lead about the paper, not proof of who leaked it")
+
+    step(10, "Check the transparency log")
+    board_pub = board_key.public_key()
+    trustee_keys = {name: Ed25519PrivateKey.generate() for name in ("T1", "T2", "T3", "X1", "X2")}
+    roster = TrusteeRoster(
+        {
+            name: (key.public_key(), "internal" if name.startswith("T") else "external")
+            for name, key in trustee_keys.items()
+        }
+    )
+    policy = CheckpointPolicy.from_profile(profile)
+    validate_roster(roster, policy, profile)
+    checkpoint = sign_checkpoint(translog, board_key, exam)
+    note(f"{checkpoint.size} events in the transparency log")
+    witnesses = {
+        name: Witness(name, trustee_keys[name], work / f"{name}.json") for name in ("T1", "T2", "X1")
+    }
+    for name, witness in witnesses.items():
+        checkpoint.cosignatures[name] = witness.cosign(checkpoint, board_pub, [])
+    valid, reason = verify_checkpoint(checkpoint, board_pub, roster, policy)
+    assert valid, reason
+    note("checkpoint verified with co-signatures from T1, T2 and X1")
+
+    entries = [json.loads(line) for line in translog.path.read_bytes().splitlines()]
+    (refusal,) = [
+        entry for entry in entries if entry["type"] == "attestation_result" and not entry["data"]["accepted"]
+    ]
+    entries.remove(refusal)
+    translog.path.write_bytes(
+        b"".join(canonical_json(entry | {"seq": seq}) + b"\n" for seq, entry in enumerate(entries))
+    )
+    with serve(board_app) as board:
+        status, reply = post(board, "/uploads", session.export_upload())
+        assert (status, reply["accepted"]) == (200, True), reply
+    rewritten = sign_checkpoint(translog, board_key, exam)
+    assert rewritten.size == checkpoint.size
+    proof = translog.consistency_proof(checkpoint.size)
+    note("removed the modified terminal refusal and added another upload at the same log size")
+    note("T1 checks the board's new checkpoint:")
+    refused(
+        lambda: witnesses["T1"].cosign(rewritten, board_pub, proof), "inconsistent with the last checkpoint"
+    )
 
 
 def main() -> int:

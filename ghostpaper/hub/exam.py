@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from ghostpaper.exam_paper import CHOICES, decode_paper
 from ghostpaper.integrity.close_record import CloseRecord, sheet_leaf, sign_record
 from ghostpaper.integrity.merkle import merkle_root
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.release.shares import exam_tag
 
 SCHEMA = """
@@ -47,12 +48,14 @@ class ExamSession:
         paper: bytes,
         terminals: Mapping[str, Ed25519PublicKey],
         hub_key: Ed25519PrivateKey,
+        translog: TransparencyLog | None = None,
     ) -> None:
         self.exam, self.slot, self.centre = exam, slot, centre
         self.paper = decode_paper(paper)
         self.terminals = dict(terminals)
         self._questions = {question["qid"]: question for question in self.paper["questions"]}
         self._hub_key = hub_key
+        self._translog = translog
         context = json.dumps([exam, slot, centre, sha256(paper).hexdigest()])
         self._waiting: deque[tuple[Callable[[sqlite3.Connection], Any], Future[Any]]] = deque()
         self._lock = Lock()
@@ -179,26 +182,38 @@ class ExamSession:
     def close(self, closed_at: int | None = None) -> bytes:
         """Stop submissions and return the signed record. Closing again returns the same record."""
 
-        def sign(db: sqlite3.Connection) -> bytes:
+        def sign(db: sqlite3.Connection) -> tuple[bytes, CloseRecord | None]:
             record = db.execute("SELECT close_record FROM session").fetchone()[0]
-            if record is None:
-                rows = db.execute("SELECT candidate_id, sheet FROM submission ORDER BY candidate_id")
-                leaves = [sheet_leaf(self.exam, self.slot, self.centre, *row) for row in rows]
-                record = sign_record(
-                    CloseRecord(
-                        exam_tag=exam_tag(self.exam),
-                        slot=self.slot,
-                        centre=self.centre,
-                        count=len(leaves),
-                        root=merkle_root(leaves),
-                        closed_at=int(time.time()) if closed_at is None else closed_at,
-                    ),
-                    self._hub_key,
-                )
-                db.execute("UPDATE session SET close_record = ?", (record,))
-            return record
+            if record is not None:
+                return record, None
+            rows = db.execute("SELECT candidate_id, sheet FROM submission ORDER BY candidate_id")
+            leaves = [sheet_leaf(self.exam, self.slot, self.centre, *row) for row in rows]
+            fields = CloseRecord(
+                exam_tag=exam_tag(self.exam),
+                slot=self.slot,
+                centre=self.centre,
+                count=len(leaves),
+                root=merkle_root(leaves),
+                closed_at=int(time.time()) if closed_at is None else closed_at,
+            )
+            record = sign_record(fields, self._hub_key)
+            db.execute("UPDATE session SET close_record = ?", (record,))
+            return record, fields
 
-        return self._run(sign)
+        record, fields = self._run(sign)
+        if fields is not None and self._translog is not None:
+            self._translog.append(
+                "answers_committed",
+                {
+                    "exam": self.exam,
+                    "slot": self.slot,
+                    "centre": self.centre,
+                    "count": fields.count,
+                    "root": fields.root.hex(),
+                    "record_sha256": sha256(record).hexdigest(),
+                },
+            )
+        return record
 
     def export_upload(self) -> dict[str, Any]:
         """Return the close record and every signed sheet, in Merkle leaf order."""

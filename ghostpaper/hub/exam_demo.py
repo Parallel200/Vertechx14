@@ -18,7 +18,7 @@ from ghostpaper.hub.serve import serve
 from ghostpaper.hub.terminals import TerminalGate
 from ghostpaper.integrity.close_record import verify_record
 from ghostpaper.profile import load_profile
-from ghostpaper.release.shares import deal, encode_shares
+from ghostpaper.release.shares import deal, publish_shares
 from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
@@ -37,6 +37,7 @@ def main() -> None:
     interactive = parser.parse_args().serve
 
     profile = load_profile()
+    translog = hub.state.translog
     exam, release = profile.exam.id, profile.release
     bank = make_bank(0, profile)
     qids = [
@@ -55,6 +56,7 @@ def main() -> None:
         version=1,
         board_key=board_key,
         share_hashes=share_hashes,
+        translog=translog,
     )
     pins = ("1379", "8264")
     hasher = PasswordHasher()
@@ -62,8 +64,8 @@ def main() -> None:
         CENTRE, device_key, board_key.public_key(), (hasher.hash(pins[0]), hasher.hash(pins[1]))
     )
     quorum = trustees[: release.trustee_threshold] + time_services[: release.time_service_threshold]
-    message = encode_shares(quorum, exam=exam, slot=SLOT, profile=profile)
-    paper = unlock(package, manifest, [message], profile=profile, hub=hub_state, pins=pins)
+    message = publish_shares(quorum, exam=exam, slot=SLOT, profile=profile, translog=translog)
+    paper = unlock(package, manifest, [message], profile=profile, hub=hub_state, pins=pins, translog=translog)
     print(f"Hub {CENTRE} unlocked its paper: {len(qids)} questions")
 
     terminal_key, hub_key = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
@@ -78,6 +80,7 @@ def main() -> None:
             paper=paper,
             terminals={CANDIDATE: terminal_key.public_key()},
             hub_key=hub_key,
+            translog=translog,
         )
         terminals = {CANDIDATE: terminal_key.public_key()}
         manifest = approve_terminal(DIRECTORY, board_key)

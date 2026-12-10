@@ -8,6 +8,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import Profile
 from ghostpaper.release.code import decode_code
 from ghostpaper.release.shares import combine, decode_shares, exam_tag
@@ -41,6 +42,7 @@ def unlock(
     profile: Profile,
     hub: HubState,
     pins: tuple[str, ...],
+    translog: TransparencyLog | None = None,
 ) -> bytes:
     exam, slot = manifest["exam"], manifest["slot"]
     entries = (
@@ -49,7 +51,7 @@ def unlock(
         for share in decode_shares(message, exam=exam, slot=slot, profile=profile)
     )
     R = combine(entries, manifest["share_hashes"], exam, slot, profile)
-    return unlock_with_release(package, manifest, R, hub=hub, pins=pins)
+    return unlock_with_release(package, manifest, R, hub=hub, pins=pins, translog=translog)
 
 
 def unlock_with_code(
@@ -59,11 +61,12 @@ def unlock_with_code(
     *,
     hub: HubState,
     pins: tuple[str, ...],
+    translog: TransparencyLog | None = None,
 ) -> bytes:
     tag, slot, R = decode_code(code)
     if tag != exam_tag(manifest["exam"]) or slot != manifest["slot"]:
         raise ValueError("release code is for a different exam or slot")
-    return unlock_with_release(package, manifest, R, hub=hub, pins=pins)
+    return unlock_with_release(package, manifest, R, hub=hub, pins=pins, translog=translog)
 
 
 def unlock_with_release(
@@ -73,11 +76,15 @@ def unlock_with_release(
     *,
     hub: HubState,
     pins: tuple[str, ...],
+    translog: TransparencyLog | None = None,
 ) -> bytes:
     """Open a paper with an already reconstructed release and both PINs."""
     check_release_secret(R, manifest)
+    if translog is not None:
+        context = {"exam": manifest["exam"], "slot": manifest["slot"], "centre": hub.centre}
+        translog.append("r_accepted", {**context, "release_hash": manifest["release_hash"]})
     _verify_pins(hub.pin_hashes, pins)
-    return open_package(
+    paper = open_package(
         package,
         manifest,
         manifest["signature"],
@@ -86,3 +93,8 @@ def unlock_with_release(
         board_pub=hub.board_pub,
         my_centre=hub.centre,
     )
+    if translog is not None:
+        translog.append(
+            "unlock", {**context, "version": manifest["version"], "package_hash": manifest["package_hash"]}
+        )
+    return paper
