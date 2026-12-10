@@ -7,7 +7,9 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.commitment import Commitment, load_commitment
+from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.shares import GROUP_NAMES, Share
 from ghostpaper.release.unlock import HubState
 from ghostpaper.sealing.keys import load_board_key, load_board_public_key, load_device_key
@@ -80,7 +82,7 @@ class CentreFolder:
 
     path: Path
     info: ExamInfo
-    hub: HubState  # centre number, device key, pinned board key and the two PIN hashes
+    hub: HubState  # centre number, device key, pinned board key and the two PIN hashes, with a limit on wrong PINs
     hub_key: Ed25519PrivateKey  # signs the close record
     packages: dict[int, Package]
     manifests: dict[int, Manifest]
@@ -114,6 +116,7 @@ def load_centre(path: Path) -> CentreFolder:
             device_priv=load_device_key(path / "device.key"),
             board_pub=load_board_public_key(path / "board.pub"),
             pin_hashes=(first, second),
+            pin_attempts=PinAttempts(path / "pin-attempts.sqlite", AuditLog(path / "audit.jsonl")),
         ),
         hub_key=load_board_key(path / "hub.key"),
         packages={slot: _read(folder / "package.json") for slot, folder in folders.items()},
