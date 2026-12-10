@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block content %}
+<h1>Fairness gate</h1>
+<p>The demo uses {{ scenario.fairness[0].n_main }} main papers per seed plus {{ scenario.fairness[0].n_contingency }} contingency papers to keep startup quick. The deliberate failure runs with balancing disabled.</p>
+{% if chart %}<figure aria-label="Expected-score spread by seed and ability">{{ chart }}</figure>{% endif %}
+<div class="table-wrap">
+<table>
+  <caption>Expected-score spread in marks</caption>
+  <thead><tr><th>Seed</th><th>Ability −1</th><th>Ability 0</th><th>Ability +1</th><th>Limit</th><th>Gate</th></tr></thead>
+  <tbody>
+    {% for report in scenario.fairness %}
+    <tr>
+      <th scope="row">{{ report.seed }}{% if report.deliberate_failure %} · deliberate failure{% endif %}</th>
+      {% for ability in ('-1', '0', '+1') %}<td>{{ '%.4f'|format(report.spread_marks['ability_' ~ ability]) }}</td>{% endfor %}
+      <td>{{ report.spread_limit }}</td>
+      <td>{{ status(report.passed, 'PASS', 'FAIL') }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% for report in scenario.fairness if report.failures %}
+<section>
+  <h2>Seed {{ report.seed }} · Gate failures</h2>
+  <ul>{% for failure in report.failures %}<li>{{ failure }}</li>{% endfor %}</ul>
+</section>
+{% endfor %}
+{% endblock %}
