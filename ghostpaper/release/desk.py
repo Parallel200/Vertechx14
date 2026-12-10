@@ -12,14 +12,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from ghostpaper.exam_folder import CONTINGENCY_SLOT, MAIN_SLOT, Holder, load_board, load_holders
+from ghostpaper.exam_folder import CONTINGENCY_SLOT, MAIN_SLOT, holder_name, load_board
 from ghostpaper.integrity.translog import TransparencyLog
-from ghostpaper.localweb import local_pages, read_form
+from ghostpaper.localweb import LOCAL_NAMES, local_pages, read_form
 from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.code import code_to_words, encode_code
 from ghostpaper.release.shares import (
@@ -28,11 +29,20 @@ from ghostpaper.release.shares import (
     Share,
     _share_hash,
     combine,
+    decode_shares,
     encode_shares,
     publish_shares,
 )
 
 MAIN = "main"
+
+
+def release_slot(key: str) -> int:
+    return MAIN_SLOT if key == MAIN else CONTINGENCY_SLOT
+
+
+def early_refusal(name: str, starts_at: datetime) -> str:
+    return f"{name} refuses: the exam starts at {starts_at:%d %b %Y %H:%M %Z}"
 
 
 def _utc_now() -> datetime:
@@ -55,7 +65,7 @@ class ReleaseDesk:
         self.profile = profile or load_profile()
         self.board = load_board(exam_folder)
         self.info = self.board.info
-        self.holders = {holder.name: holder for holder in load_holders(exam_folder)}
+        self._shares: dict[str, list[Share]] = {}
         self.translog = TransparencyLog(self.board.translog)
         self.path = exam_folder / "release.json"
         self.now = now
@@ -83,43 +93,43 @@ class ReleaseDesk:
             if key not in self.releases:
                 self._save({**self.releases, key: {}})
 
-    def _quorum(self, slot: int, approved: dict[str, str]) -> list[Share] | None:
+    def _quorum(self, approved: list[Share]) -> list[Share] | None:
         """Return the first shares that meet both thresholds, so the message never changes later."""
-        holders = [self.holders[name] for name in approved]
         limits = {
             TRUSTEE: self.profile.release.trustee_threshold,
             TIME_SERVICE: self.profile.release.time_service_threshold,
         }
         shares = []
         for group, needed in limits.items():
-            group_shares = [holder.shares[slot] for holder in holders if holder.group == group]
+            group_shares = [share for share in approved if share.group == group]
             if len(group_shares) < needed:
                 return None
             shares += group_shares[:needed]
         return shares
 
-    def release(self, key: str, name: str) -> None:
-        """Release one holder's share. The release is published when both thresholds are met."""
+    def approve(self, key: str, share: Share) -> None:
+        """Accept one holder's share and publish when both thresholds are met."""
         with self._lock:
-            if key not in self.releases or name not in self.holders:
-                raise ValueError("unknown release or holder")
-            approved, holder, now = self.releases[key], self.holders[name], self.now()
-            if name in approved:
-                raise ValueError(f"{name} has already released this share")
-            if holder.group == TIME_SERVICE and now < self.info.starts_at:
-                raise ValueError(
-                    f"{name} refuses: the exam starts at {self.info.starts_at:%d %b %Y %H:%M %Z}"
-                )
-            slot, exam = MAIN_SLOT if key == MAIN else CONTINGENCY_SLOT, self.info.exam
-            share = holder.shares[slot]
+            if key not in self.releases:
+                raise ValueError("unknown release")
+            share.validate()
+            name = holder_name(share.group, share.index)
+            approved, now = self.releases[key], self.now()
+            received = self._shares.get(key, [])
+            if any(entry.holder == share.holder for entry in received):
+                raise ValueError(f"{name} has already approved this release")
+            slot, exam = release_slot(key), self.info.exam
             if self.board.share_hashes[slot].get(share.holder) != _share_hash(share, exam, slot):
-                raise ValueError(f"share hash does not match for {share.holder}")
+                raise ValueError("share does not match the published hash")
+            if share.group == TIME_SERVICE and now < self.info.starts_at:
+                raise ValueError(early_refusal(name, self.info.starts_at))
             updated = {
                 **approved,
                 name: now.astimezone(self.info.starts_at.tzinfo).isoformat(timespec="seconds"),
             }
-            shares = self._quorum(slot, updated)
-            if shares is not None and self._quorum(slot, approved) is None:
+            received = [*received, share]
+            shares = self._quorum(received)
+            if shares is not None and self._quorum(received[:-1]) is None:
                 publish_shares(
                     shares,
                     exam=exam,
@@ -129,40 +139,82 @@ class ReleaseDesk:
                     contingency_centre=None if key == MAIN else int(key[1:]),
                 )
             self._save({**self.releases, key: updated})
+            self._shares[key] = received
 
     def published(self, key: str) -> Published | None:
-        slot, exam = MAIN_SLOT if key == MAIN else CONTINGENCY_SLOT, self.info.exam
-        shares = self._quorum(slot, self.releases[key])
+        slot, exam = release_slot(key), self.info.exam
+        shares = self._quorum(self._shares.get(key, []))
         if shares is None:
             return None
         message = encode_shares(shares, exam=exam, slot=slot, profile=self.profile)
         R = combine(shares, self.board.share_hashes[slot], exam, slot, self.profile)
         return Published(message.hex(), len(message), code_to_words(encode_code(R, exam, slot)))
 
-    def groups(self) -> list[tuple[str, int, list[Holder]]]:
+    def groups(self, key: str) -> list[tuple[str, int, list[str]]]:
         release = self.profile.release
         return [
-            (title, needed, [holder for holder in self.holders.values() if holder.group == group])
+            (
+                title,
+                needed,
+                [
+                    holder_name(group, share.index)
+                    for share in self._shares.get(key, [])
+                    if share.group == group
+                ],
+            )
             for title, group, needed in (
-                ("Trustees", TRUSTEE, release.trustee_threshold),
-                ("Time services", TIME_SERVICE, release.time_service_threshold),
+                ("trustees", TRUSTEE, release.trustee_threshold),
+                ("time services", TIME_SERVICE, release.time_service_threshold),
             )
         ]
 
 
+def _approval_post(request: Request) -> bool | None:
+    if request.url.path != "/approve":
+        return None
+    # A cross-site browser cannot send application/json without a CORS preflight,
+    # which the desk never allows.
+    if request.headers.getlist("content-type") != ["application/json"]:
+        return False
+    origins = request.headers.getlist("origin")
+    if not origins:
+        return True
+    try:
+        origin = urlsplit(origins[0])
+        return (
+            len(origins) == 1
+            and origin.scheme in ("http", "https")
+            and origin.hostname in LOCAL_NAMES
+            and origins[0] == f"{origin.scheme}://{origin.netloc}"
+            and origin.username is None
+            and origin.password is None
+        )
+    except ValueError:
+        return False
+
+
 def create_app(desk: ReleaseDesk) -> FastAPI:
     app = FastAPI(title="Ghost Paper release desk", docs_url=None, redoc_url=None, openapi_url=None)
-    templates = local_pages(app, Path(__file__).resolve().parent / "templates")
+    templates = local_pages(app, Path(__file__).resolve().parent / "templates", post_allowed=_approval_post)
     Form = Annotated[dict[str, str], Depends(read_form)]
 
     def page(request: Request, error: str | None = None) -> HTMLResponse:
-        context = {
-            "info": desk.info,
-            "started": desk.now() >= desk.info.starts_at,
-            "groups": desk.groups(),
-            "releases": [(key, approved, desk.published(key)) for key, approved in desk.releases.items()],
-            "error": error,
-        }
+        with desk._lock:
+            context = {
+                "info": desk.info,
+                "started": desk.now() >= desk.info.starts_at,
+                "releases": [
+                    (
+                        key,
+                        approved,
+                        desk.groups(key),
+                        desk.published(key),
+                        len(desk._shares.get(key, [])) < len(approved),
+                    )
+                    for key, approved in desk.releases.items()
+                ],
+                "error": error,
+            }
         status_code = 200 if error is None else 409
         return templates.TemplateResponse(request, "desk.html", context, status_code=status_code)
 
@@ -177,9 +229,40 @@ def create_app(desk: ReleaseDesk) -> FastAPI:
     def index(request: Request) -> HTMLResponse:
         return page(request)
 
-    @app.post("/release", response_model=None)
-    def release(request: Request, form: Form) -> HTMLResponse | RedirectResponse:
-        return act(request, lambda: desk.release(form.get("release", ""), form.get("holder", "")))
+    @app.get("/status")
+    def status() -> dict:
+        with desk._lock:
+            return {
+                "exam": desk.info.exam,
+                "starts_at": desk.info.starts_at.isoformat(),
+                "releases": {
+                    key: {
+                        "approved": list(approved),
+                        "published": desk._quorum(desk._shares.get(key, [])) is not None,
+                    }
+                    for key, approved in desk.releases.items()
+                },
+            }
+
+    @app.post("/approve", response_model=None)
+    async def approve(request: Request) -> dict | JSONResponse:
+        try:
+            data = await request.json()
+            key = data["release"]
+            if not isinstance(key, str) or key not in desk.releases:
+                raise ValueError("unknown release")
+            (share,) = decode_shares(
+                bytes.fromhex(data["share"]),
+                exam=desk.info.exam,
+                slot=release_slot(key),
+                profile=desk.profile,
+            )
+            desk.approve(key, share)
+        except (KeyError, TypeError):
+            return JSONResponse({"reason": "invalid approval"}, status_code=409)
+        except ValueError as exc:
+            return JSONResponse({"reason": str(exc)}, status_code=409)
+        return {"ok": True}
 
     @app.post("/contingency", response_model=None)
     def contingency(request: Request, form: Form) -> HTMLResponse | RedirectResponse:

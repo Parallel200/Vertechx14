@@ -13,7 +13,7 @@
     <h1>Release exam {{ info.exam }}</h1>
     <p>Starts {{ info.starts_at.strftime('%d %b %Y %H:%M %Z') }} · {{ status(started, 'start time reached', 'time services refuse until then') }}</p>
     {% if error %}<p class="selected" role="alert">{{ error }}</p>{% endif %}
-    {% for key, approved, published in releases %}
+    {% for key, approved, groups, published, needs_approval in releases %}
     <section id="{{ key }}">
       <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
       {% if published %}
@@ -23,31 +23,12 @@
       <h3>Or read out {{ published.words|length }} words</h3>
       <p class="words">{{ published.words|join(' ') }}</p>
       {% endif %}
-      <div class="grid">
-        {% for title, needed, holders in groups %}
-        {% set count = holders|selectattr('name', 'in', approved)|list|length %}
-        <div>
-          <h3>{{ title }}</h3>
-          <p>{% if count >= needed %}{{ status(true, 'threshold met', '') }}{% else %}waiting{% endif %} · {{ count }} of {{ needed }} required</p>
-          <table>
-            {% for holder in holders %}
-            <tr>
-              <th scope="row">{{ holder.name }}</th>
-              <td>
-                {% if holder.name in approved %}released {{ approved[holder.name][11:19] }}
-                {% elif not published %}
-                <form method="post" action="/release">
-                  <input type="hidden" name="release" value="{{ key }}">
-                  <button name="holder" value="{{ holder.name }}">Release my share</button>
-                </form>
-                {% else %}not needed{% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </table>
-        </div>
-        {% endfor %}
-      </div>
+      {% for title, needed, names in groups %}
+      <p>{{ names|length }} of {{ needed }} {{ title }}{% if names %} · {{ names|join(', ') }}{% endif %}</p>
+      {% endfor %}
+      {% if needs_approval and not published %}
+      <p>Holders must approve again after a desk restart. Recorded approvals: {{ approved|join(', ') }}.</p>
+      {% endif %}
     </section>
     {% endfor %}
     <section>

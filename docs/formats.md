@@ -429,18 +429,29 @@ its centre folder. See [PIN attempts](#pin-attempts).
 python -m ghostpaper.release.desk exam/
 ```
 
-The page runs on `127.0.0.1:8070`. Each holder presses **Release my share**. The time services refuse before
-`starts_at`. When three trustees and two time services have released, the page shows the 92-byte message in hex
-and the 17 words, and `shares_published` goes into `exam/board/translog.jsonl`. A reserve paper needs a new
-set of approvals for a named centre and is logged as `contingency_release`.
+The desk runs on `127.0.0.1:8070` and reads the published share hashes from the board folder. Start a
+separate local page for each holder:
 
-`exam/release.json` keeps the holder names and release times, so the desk can restart. It holds no shares.
+```sh
+python -m ghostpaper.release.holder exam/holders/trustee-1.json
+```
+
+Each holder page reads its own file, fetches the exam schedule and open releases from `GET /status`, and
+shows its share fingerprint. **Approve** sends `{"release": key, "share": hex}` to `POST /approve`, where
+`hex` is the existing release encoding with a single share for that slot. Both the holder and the desk
+check the start time for time services. After three trustees and two time services approve, the desk shows
+the 92-byte message and the 17 words, and logs `shares_published` in `exam/board/translog.jsonl`. A
+reserve release needs fresh approvals for a named centre and is logged as `contingency_release`.
+
+`exam/release.json` keeps holder names and approval times. Approved shares live in desk memory, so holders
+approve again after a desk restart. The desk continues to show the recorded names.
 
 Limits:
 
-- The desk has no accounts, and one computer holds every share. It shows the approval steps for one exam. In a
-  real exam, each holder would keep their share on their own computer.
-- The start time comes from this computer's clock.
+- The demo runs the desk and holder pages on one laptop. In real use, each holder runs their page on
+  their own machine. The desk listens on loopback, so a remote holder needs a route such as a tunnel to
+  the desk, with `--desk` pointing to that address.
+- Time checks use each program's local clock.
 - All reserve packages share one release secret. A reserve release also fits the other centres' reserve
   packages, which still need their own device key and PINs.
 

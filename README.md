@@ -77,6 +77,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - Setup sees every paper, key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each candidate key to its own exam PC and delete it from the setup machine.
 - The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
 - The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
+- In the demo, holder pages and the release desk run on one laptop. In real use each holder runs their page on their own machine and the desk only receives approved shares. Holders approve again after a desk restart.
 - The exam page has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
 - The full-screen terminal image was tested in QEMU, not on real hardware. Its browser engine is a larger attack surface than the image without a screen. See [exam screen limits](os/README.md#limits-of-the-exam-screen).
 - The web demo builds its own scenario by default. It does not show data from a real exam run; the board page does. See [demo inputs](docs/demo.md#point-the-demo-at-a-run-directory) and [the runner](scripts/e2e.py#L290).
@@ -85,7 +86,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 
 ### Run one exam
 
-One laptop plays every role here, and no network is needed after `uv sync`. Use four shells, all in the repository root.
+One laptop plays every role here, and no network is needed after `uv sync`. Run the commands from the repository root.
 
 **1. Exam board: prepare.** This makes five balanced papers, the keys, the release shares and one folder per centre. Note the two PINs printed for `C001`, because they are not stored.
 
@@ -97,7 +98,7 @@ uv run python -m ghostpaper.setup exam --centres 5 \
 
 Or run `uv run python -m ghostpaper.setup page --base-dir .` and open <http://127.0.0.1:8050>. Enter `exam`, choose **Sample**, set the centre count, candidates per centre and local start time, then select **Create exam**. Upload a CSV or JSONL to use your own questions. With no file selected, **Sample** uses the bundled questions and **Default** generates questions. Record both PINs for `C001` before leaving the result page. Stop the setup server once the folder is created.
 
-**2. Board and release desk: start.** Run each in its own shell.
+**2. Board and release desk: start.** Run each in its own shell and open the printed addresses. Keep the release desk open for holder approvals in step 4.
 
 ```bash
 GHOSTPAPER_PROFILE=exam/board/profile.toml uv run python -m ghostpaper.board exam  # board page: http://127.0.0.1:8060
@@ -112,11 +113,17 @@ GHOSTPAPER_PROFILE=exam/board/profile.toml uv run python -m ghostpaper.hub --cen
 
 For a locked exam PC, build the image with the exam’s `board/tls/board-ca.pem` in `os/tls/`. Before starting the board or hubs, enroll the TPM keys and approve the reference boot with `uv run python -m ghostpaper.setup boot exam --pcr-digest HEX --tpm-keys DIR`. Start the hub with `--check boot` and use the image for step 6. The file check is still the default. [Terminal OS build instructions](os/README.md)
 
-**4. Trustees and time services: release.** On the release desk, release the main paper for three trustees and two time services. The desk then shows the release message and the 17 words. With one holder fewer it shows neither.
+**4. Trustees and time services: approve.** Start each holder page in its own shell with its own file. For example, run:
+
+```bash
+uv run python -m ghostpaper.release.holder exam/holders/trustee-1.json
+```
+
+Repeat with `trustee-2.json`, `trustee-3.json`, `time-service-1.json` and `time-service-2.json`. Open each printed address and press **Approve** for the main papers. Time services refuse before the start time. Refresh the desk to see the release message and the 17 words after three trustees and two time services approve.
 
 **5. Centre: unlock.** On the operator page, type the 17 words or paste the message, enter both PINs and press **Unlock**, then **Start**.
 
-**6. Candidate: answer.** Start the exam page in a fourth shell, open <http://127.0.0.1:8002>, answer and submit.
+**6. Candidate: answer.** Start the exam page in a separate shell, open <http://127.0.0.1:8002>, answer and submit.
 
 ```bash
 uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hub 127.0.0.1:8001 \
@@ -127,7 +134,7 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 
 **8. Board: trace a leak.** Copy about ten questions from the exam page into the leak box on the board page. It names the paper they fit and the centre that held it. That is a lead about the paper, not proof of who leaked it.
 
-If a centre misses the start, open a reserve release for it on the release desk. The holders approve again, and the hub unlocks the centre's reserve paper in the same way.
+If a centre misses the start, open a reserve release for it on the release desk. The holders refresh their pages and approve the reserve release, and the hub unlocks the centre's reserve paper in the same way.
 
 Stop each program with Ctrl+C. For another exam, use a new folder name. Add `--start 2026-12-20T10:00` to setup to make time services refuse before that time. More detail: [exam folder](docs/formats.md#exam-folder), [centre hub](docs/centre-hub.md).
 
