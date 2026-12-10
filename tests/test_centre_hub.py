@@ -67,7 +67,7 @@ def operator(folder, **options):
 
 
 def terminal(folder):
-    key = (folder / "centres" / "C002" / "terminals" / f"{CANDIDATE}.key").read_bytes()
+    key = (folder / "terminals" / "C002" / f"{CANDIDATE}.key").read_bytes()
     hub = TestClient(hub_app)
 
     def send(_, path, body):
