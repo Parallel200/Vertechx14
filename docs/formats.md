@@ -208,7 +208,10 @@ IDs for duplicates, and checks the centre. When terminal keys are configured,
 it verifies each signature over the exact decoded sheet bytes using the
 candidate's registered key. It then checks the count and compares the
 recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
-`count` and `root`, with status 200 if accepted and 422 if not.
+`count` and `root`, with status 200 for accepted uploads and 422 for validation failures.
+The first accepted close record wins for each exam, slot and centre.
+An identical close record may be uploaded again with its matching sheets.
+Uploads larger than 8 MiB receive status 413.
 
 ## Key registry
 

@@ -8,6 +8,8 @@ services:
   board:
     <<: *app
     command: ["ghostpaper.board.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes:
+      - board_data:/app/data
     healthcheck:
       test:
         - CMD
@@ -45,5 +47,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  board_data:
   caddy_data:
   caddy_config:
