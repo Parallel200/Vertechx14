@@ -49,6 +49,7 @@ Generate one paper per centre from the profile's question bank, then run the ful
 
 Each build uses one process, because each paper is checked against all earlier ones; builds for
 different seeds ran side by side. Three balancing passes is the generator's default.
+National size uses six: `python -m ghostpaper.generator --papers 5400 --passes 6`.
 
 | Centre papers | Balancing passes | Seed | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Build seconds | Gate seconds | Gate memory MB |
 |---|---|---|---|---|---|---|---|---|
