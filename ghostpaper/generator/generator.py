@@ -105,34 +105,49 @@ class Generator:
         paper[pos] = new
 
     def _balance(self, paper: list[str]) -> None:
+        vec, setter = self.vec, self.setter
+        setter_cap = self.setter_cap
         selected = set(paper)
-        setters = Counter(self.setter[q] for q in paper)
-        residual = self._residual(paper)
+        setters = Counter(setter[q] for q in paper)
+        rx, ry, rz = self._residual(paper)
         order = list(range(len(paper)))
         for _ in range(self.cfg.passes):
             self.rng.shuffle(order)
             for pos in order:
                 old = paper[pos]
-                base = _subtract(residual, self.vec[old])
-                best, best_error = old, _error(base, self.vec[old])
+                old_setter = setter[old]
+                ox, oy, oz = vec[old]
+                bx, by, bz = rx - ox, ry - oy, rz - oz
+                # Preserve the subtract-then-add rounding used to score the current question.
+                x, y, z = bx + ox, by + oy, bz + oz
+                best, best_error = old, x * x + y * y + z * z
                 pool = self.main[pos // self.per_topic]
                 for q in self.rng.sample(pool, min(len(pool), self.cfg.candidates_per_slot)):
-                    if q in selected or not self._can_replace(setters, old, q):
+                    if q in selected:
                         continue
-                    error = _error(base, self.vec[q])
+                    new_setter = setter[q]
+                    if new_setter != old_setter and setters[new_setter] >= setter_cap:
+                        continue
+                    qx, qy, qz = vec[q]
+                    x, y, z = bx + qx, by + qy, bz + qz
+                    error = x * x + y * y + z * z
                     if error < best_error:
                         best, best_error = q, error
                 if best != old:
                     self._replace(paper, setters, pos, best)
                     selected.remove(old)
                     selected.add(best)
-                    residual = _add(base, self.vec[best])
+                    qx, qy, qz = vec[best]
+                    rx, ry, rz = bx + qx, by + qy, bz + qz
 
     def _fix_overlap(self, paper: list[str], index: dict[str, list[int]]) -> bool:
         cap = self.profile.paper.max_pairwise_overlap
+        vec, setter = self.vec, self.setter
+        setter_cap = self.setter_cap
         selected = set(paper)
-        setters = Counter(self.setter[q] for q in paper)
+        setters = Counter(setter[q] for q in paper)
         overlaps = Counter(i for q in paper for i in index.get(q, ()))
+        ranked_by_position: dict[tuple[int, str], list[tuple[float, str]]] = {}
         # Each accepted swap strictly decreases the sum of overlaps above the cap.
         for _ in range(200):
             offending = next((i for i, count in overlaps.items() if count > cap), None)
@@ -145,17 +160,33 @@ class Generator:
                 if offending not in removed:
                     continue
                 reduction = sum(overlaps[i] > cap for i in removed)
-                for q in self.main[pos // self.per_topic]:
-                    if q in selected or not self._can_replace(setters, old, q):
+                key = (pos, old)
+                if key not in ranked_by_position:
+                    ox, oy, oz = vec[old]
+                    ranked: list[tuple[float, str]] = []
+                    for q in self.main[pos // self.per_topic]:
+                        qx, qy, qz = vec[q]
+                        dx, dy, dz = qx - ox, qy - oy, qz - oz
+                        error = dx * dx + dy * dy + dz * dz
+                        if error < math.inf:
+                            ranked.append((error, q))
+                    # Stable sorting preserves pool order for ties.
+                    ranked.sort(key=lambda candidate: candidate[0])
+                    ranked_by_position[key] = ranked
+                old_setter = setter[old]
+                for error, q in ranked_by_position[key]:
+                    if error >= best_error:
+                        break
+                    if q in selected:
                         continue
-                    added = sum(overlaps[i] >= cap for i in index.get(q, ()) if i not in removed)
-                    restored = sum(overlaps[i] > cap for i in index.get(q, ()) if i in removed)
-                    if added + restored >= reduction:
+                    new_setter = setter[q]
+                    if new_setter != old_setter and setters[new_setter] >= setter_cap:
                         continue
-                    dx, dy, dz = _subtract(self.vec[q], self.vec[old])
-                    error = dx * dx + dy * dy + dz * dz
-                    if error < best_error:
+                    # A swap restores the prior count for papers that contained old.
+                    increase = sum(overlaps[i] >= cap + (i in removed) for i in index.get(q, ()))
+                    if increase < reduction:
                         best, best_error = (pos, q), error
+                        break
             if best is None:
                 return False
             pos, q = best
