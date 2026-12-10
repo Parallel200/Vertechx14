@@ -6,7 +6,6 @@ from base64 import b64decode
 from hashlib import sha256
 from typing import Annotated
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, StringConstraints
 
@@ -19,7 +18,7 @@ profile = load_profile()
 app = FastAPI(title="Ghost Paper hub")
 app.state.terminal_gate = None  # TerminalGate or BootGate, set when the hub is provisioned
 app.state.paper = None  # str, set when the hub unlocks the paper
-app.state.exam = None  # ExamSession, set when the hub starts the exam; terminal ids are candidate ids
+app.state.exam = None  # ExamSession, set when the hub starts the exam
 
 translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
 app.state.translog = TransparencyLog(translog_path) if translog_path else None
@@ -71,16 +70,28 @@ def terminal_paper(request: PaperRequest) -> dict[str, str]:
     """Serve the paper only to a terminal that passes the integrity check."""
     gate = terminal_gate()
     session: ExamSession | None = app.state.exam
-    proof = [bytes.fromhex(field) for field in (request.nonce, request.measurement, request.signature)]
+    proof = tuple(bytes.fromhex(field) for field in (request.nonce, request.measurement, request.signature))
+    candidate_id = request.terminal_id
     signing_key = bytes.fromhex(request.signing_key or "")
     check, failure = "files", None
     try:
         if isinstance(gate, BootGate):
             check = "boot"
             gate.check(request.terminal_id, *proof, signing_key)
+            candidate_id = gate.candidate_for(request.terminal_id)
             if session is not None:
-                public_key = Ed25519PublicKey.from_public_bytes(signing_key)
-                session.register_terminal(request.terminal_id, public_key)
+                if request.signing_key is None:
+                    raise ValueError("boot signing key is required")
+                session.register_boot(
+                    candidate_id,
+                    {
+                        "terminal_id": request.terminal_id,
+                        "nonce": request.nonce,
+                        "quote": request.measurement,
+                        "signature": request.signature,
+                        "signing_key": request.signing_key,
+                    },
+                )
         else:
             gate.check(request.terminal_id, *proof)
     except ValueError as exc:
@@ -102,7 +113,7 @@ def terminal_paper(request: PaperRequest) -> dict[str, str]:
         raise HTTPException(403, str(failure)) from failure
     if session is not None:
         try:
-            return {"paper": json.dumps(session.paper_for(request.terminal_id))}
+            return {"paper": json.dumps(session.paper_for(candidate_id))}
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from exc
     if app.state.paper is None:

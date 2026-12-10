@@ -28,6 +28,7 @@ registry_path = Path(os.environ.get("GHOSTPAPER_KEYS", "data/keys.json"))
 registry = KeyRegistry.load(registry_path) if registry_path.exists() else KeyRegistry()
 app.state.hub_keys = registry.hubs
 app.state.terminal_keys = registry.terminals
+app.state.boot = None
 app.state.slots = {1, 2}  # main and contingency papers
 app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.jsonl"))
 app.state.accepted = AcceptedRecords(os.environ.get("GHOSTPAPER_ACCEPTED_RECORDS", "data/accepted.sqlite"))
@@ -103,6 +104,7 @@ async def _check_upload(request: Request) -> JSONResponse:
         slots=app.state.slots,
         audit=app.state.audit,
         terminal_keys=app.state.terminal_keys,
+        boot=getattr(app.state, "boot", None),
         accepted=app.state.accepted,
         translog=getattr(app.state, "translog", None),
     )

@@ -77,9 +77,15 @@ class BootGate(ChallengeGate[EllipticCurvePublicKey]):
         approval: BootApproval,
         terminals: Mapping[str, EllipticCurvePublicKey],
         clock: Callable[[], float] = monotonic,
+        *,
+        candidates: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(terminals, clock)
         self._approved = approved_boot(approval, board_pub)
+        self._candidates = dict(candidates) if candidates is not None else None
+
+    def candidate_for(self, terminal_id: str) -> str:
+        return terminal_id if self._candidates is None else self._candidates[terminal_id]
 
     def check(
         self, terminal_id: str, nonce: bytes, measurement: bytes, signature: bytes, signing_key: bytes

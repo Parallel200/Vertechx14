@@ -22,6 +22,7 @@ def use_exam(board: BoardFolder) -> None:
     """Point the upload service at one exam's keys and logs."""
     keys = KeyRegistry.load(board.keys)
     app.state.hub_keys, app.state.terminal_keys = keys.hubs, keys.terminals
+    app.state.boot = board.boot
     app.state.slots = set(SLOTS)
     app.state.audit = AuditLog(board.path / "audit.jsonl")
     app.state.accepted = AcceptedRecords(board.path / "accepted.sqlite")

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from ghostpaper.boot import BootConfig, load_boot
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.commitment import Commitment, load_commitment
 from ghostpaper.release.attempts import PinAttempts
@@ -88,6 +89,7 @@ class CentreFolder:
     manifests: dict[int, Manifest]
     terminals: dict[str, Ed25519PublicKey]  # candidate id -> terminal key
     terminal_manifest: TerminalManifest
+    boot: BootConfig | None = None
 
     @property
     def certificates(self) -> Path:
@@ -108,13 +110,14 @@ def load_centre(path: Path) -> CentreFolder:
     folders = {MAIN_SLOT: path, CONTINGENCY_SLOT: path / "contingency"}
     manifests = {slot: _read(folder / "manifest.json") for slot, folder in folders.items()}
     first, second = _read(path / "pins.json")
+    board_pub = load_board_public_key(path / "board.pub")
     return CentreFolder(
         path=path,
         info=ExamInfo.load(path / "exam.json"),
         hub=HubState(
             centre=int(path.resolve().name.removeprefix("C")),
             device_priv=load_device_key(path / "device.key"),
-            board_pub=load_board_public_key(path / "board.pub"),
+            board_pub=board_pub,
             pin_hashes=(first, second),
             pin_attempts=PinAttempts(path / "pin-attempts.sqlite", AuditLog(path / "audit.jsonl")),
         ),
@@ -125,6 +128,7 @@ def load_centre(path: Path) -> CentreFolder:
             key.stem: load_board_public_key(key) for key in sorted((path / "terminals").glob("*.pub"))
         },
         terminal_manifest=_read(path / "terminal-manifest.json"),
+        boot=load_boot(path, board_pub),
     )
 
 
@@ -139,6 +143,8 @@ class BoardFolder:
     contingency: dict[str, list[str]]  # reserve paper id -> centres that hold it
     commitment: Commitment
     share_hashes: dict[int, dict[str, str]]  # slot -> holder -> hash, as in every signed manifest
+
+    boot: BootConfig | None = None
 
     @property
     def keys(self) -> Path:
@@ -162,4 +168,5 @@ def load_board(exam_folder: Path) -> BoardFolder:
         contingency=_read(path / "contingency.json"),
         commitment=load_commitment(path / "commitment.json"),
         share_hashes={int(slot): hashes for slot, hashes in _read(path / "share-hashes.json").items()},
+        boot=load_boot(path, load_board_public_key(path / "board.pub")) if (path / "boot").exists() else None,
     )

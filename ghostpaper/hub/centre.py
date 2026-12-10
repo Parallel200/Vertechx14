@@ -7,14 +7,14 @@ from dataclasses import replace
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 
 from ghostpaper.exam_folder import load_centre
 from ghostpaper.hub.exam import ExamSession
-from ghostpaper.hub.terminals import TerminalGate
+from ghostpaper.hub.terminals import BootGate, TerminalGate
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
@@ -57,9 +57,34 @@ def board_address(url: str) -> tuple[type[HTTPConnection], str]:
 class Centre:
     """The operator's steps for the hub app. The open paper stays in memory."""
 
-    def __init__(self, folder: Path, app: FastAPI, *, board: str = "http://127.0.0.1:8000") -> None:
+    def __init__(
+        self,
+        folder: Path,
+        app: FastAPI,
+        *,
+        board: str = "http://127.0.0.1:8000",
+        check: Literal["files", "boot"] = "files",
+    ) -> None:
         board_address(board)
         self.folder = load_centre(folder)
+        self.check = check
+        board_pub = self.folder.hub.board_pub
+        if check == "boot":
+            boot = self.folder.boot
+            if boot is None:
+                raise ValueError("centre folder has no boot data; run ghostpaper.setup boot first")
+            if not boot.terminals:
+                raise ValueError("centre folder has no registered TPM keys")
+            if boot.terminals.keys() - self.folder.terminals.keys():
+                raise ValueError("centre folder contains TPM keys for unknown candidates")
+            gate = BootGate(
+                board_pub,
+                boot.approval,
+                {terminal.identity: terminal.key for terminal in boot.terminals.values()},
+                candidates={terminal.identity: candidate for candidate, terminal in boot.terminals.items()},
+            )
+        else:
+            gate = TerminalGate(board_pub, self.folder.terminal_manifest, self.folder.terminals)
         self.board = board
         self.name = f"C{self.folder.hub.centre:03d}"
         self.upload = folder / "upload.json"  # signed close record and sheets, written at close
@@ -74,9 +99,7 @@ class Centre:
         self._lock = Lock()
         app.state.translog = self.translog
         app.state.exam = app.state.paper = None
-        app.state.terminal_gate = TerminalGate(
-            self.folder.hub.board_pub, self.folder.terminal_manifest, self.folder.terminals
-        )
+        app.state.terminal_gate = gate
 
     @property
     def step(self) -> str:
@@ -137,7 +160,7 @@ class Centre:
                 slot=slot,
                 centre=self.folder.hub.centre,
                 paper=paper,
-                terminals=self.folder.terminals,
+                terminals=self.folder.terminals if self.check == "files" else {},
                 hub_key=self.folder.hub_key,
                 translog=self.translog,
             )

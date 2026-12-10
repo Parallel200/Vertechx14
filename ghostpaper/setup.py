@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from ghostpaper.bank import Bank, make_bank
 from ghostpaper.board.keys import KeyRegistry
 from ghostpaper.board.uploads import centre_label
+from ghostpaper.boot import load_tpm_keys
 from ghostpaper.exam_folder import CONTINGENCY_SLOT, MAIN_SLOT, SLOTS, ExamInfo, holder_name
 from ghostpaper.exam_paper import encode_paper
 from ghostpaper.generator import GenConfig, Generator, check
@@ -28,9 +29,9 @@ from ghostpaper.integrity.commitment import commit, save_commitment
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.shares import deal
-from ghostpaper.sealing.keys import generate_board_key, generate_device_key, save_key
+from ghostpaper.sealing.keys import generate_board_key, generate_device_key, load_board_key, save_key
 from ghostpaper.sealing.package import seal
-from ghostpaper.sealing.terminals import approve_terminal
+from ghostpaper.sealing.terminals import approve_boot, approve_terminal
 from ghostpaper.sealing.tls import create_board_ca, issue_hub_certificate, save_pair
 from ghostpaper.terminal.exam import DIRECTORY
 
@@ -188,15 +189,83 @@ def setup(
     return pins
 
 
+def setup_boot(folder: Path, pcr_digest: str, tpm_keys: Path) -> None:
+    """Sign the approved boot digest and distribute TPM registrations by centre."""
+    try:
+        digest = bytes.fromhex(pcr_digest)
+    except ValueError as exc:
+        raise ValueError("PCR digest must be 64 hex digits") from exc
+    if len(pcr_digest) != 64 or len(digest) != 32:
+        raise ValueError("PCR digest must be 64 hex digits")
+
+    board = folder / "board"
+    registry = KeyRegistry.load(board / "keys.json")
+    terminals = load_tpm_keys(tpm_keys)
+    if not terminals:
+        raise ValueError("no TPM keys to register")
+    centres = {label: {} for label in registry.hubs}
+    for candidate, terminal in terminals.items():
+        label, _, _ = candidate.rpartition("-")
+        if candidate not in registry.terminals or label not in centres:
+            raise ValueError(f"unknown candidate {candidate}")
+        centres[label][candidate] = terminal
+
+    targets = [(board, terminals)]
+    targets.extend((folder / "centres" / label, keys) for label, keys in centres.items())
+    for target, _ in targets:
+        if not target.is_dir():
+            raise ValueError(f"missing exam folder: {target}")
+        if (target / "boot").exists():
+            raise ValueError(f"boot data already exists in {target}")
+    approval = approve_boot(digest, load_board_key(board / "board.key"))
+    with TemporaryDirectory(dir=folder, prefix=".boot-") as temporary:
+        pending = []
+        for number, (target, keys) in enumerate(targets):
+            staging = Path(temporary) / str(number)
+            (staging / "tpm").mkdir(parents=True)
+            _write(staging / "approval.json", approval)
+            for candidate, terminal in keys.items():
+                (staging / "tpm" / f"{candidate}.der").write_bytes(terminal.der)
+            pending.append((staging, target / "boot"))
+        installed = []
+        try:
+            for staging, target in pending:
+                staging.rename(target)
+                installed.append((staging, target))
+        except OSError:
+            for staging, target in reversed(installed):
+                target.rename(staging)
+            raise
+
+
+def boot_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m ghostpaper.setup boot", description=setup_boot.__doc__)
+    parser.add_argument("folder", type=Path, help="existing exam folder")
+    parser.add_argument("--pcr-digest", required=True, metavar="HEX")
+    parser.add_argument("--tpm-keys", required=True, type=Path, metavar="DIR")
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    try:
+        setup_boot(args.folder, args.pcr_digest, args.tpm_keys)
+    except (OSError, ValueError) as exc:
+        print(f"Boot setup failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def start_time(text: str) -> datetime:
     """Parse an ISO time. A time without an offset is local time."""
     return datetime.fromisoformat(text).astimezone()
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["boot"]:
+        return boot_main(sys.argv[2:])
     profile = load_profile()
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description=__doc__,
+        epilog="Use boot --help to add verified boot data to an existing exam.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("folder", type=Path, help="new folder for the exam")
     parser.add_argument("--centres", type=int, default=profile.centres.count, help="default: %(default)s")

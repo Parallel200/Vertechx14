@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS shuffle (
 CREATE TABLE IF NOT EXISTS submission (
     candidate_id TEXT PRIMARY KEY, sheet BLOB NOT NULL, signature BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS boot_evidence (
+    candidate_id TEXT PRIMARY KEY, current_proof TEXT NOT NULL, submitted_proof TEXT
+);
 """
 
 
@@ -101,21 +104,32 @@ class ExamSession:
         for settle, outcome in outcomes:
             settle(outcome)
 
-    def register_terminal(self, candidate_id: str, public_key: Ed25519PublicKey) -> None:
-        """Accept sheets signed by the key of the candidate's verified terminal, replacing any earlier key."""
-        self.terminals[candidate_id] = public_key
+    def register_boot(self, candidate_id: str, proof: dict[str, str]) -> None:
+        """Remember the current verified boot while preserving any submitted sheet's proof."""
+        self._run(
+            lambda db: db.execute(
+                """INSERT INTO boot_evidence (candidate_id, current_proof) VALUES (?, ?)
+                ON CONFLICT(candidate_id) DO UPDATE SET current_proof = excluded.current_proof""",
+                (candidate_id, json.dumps(proof)),
+            )
+        )
 
-    def _terminal(self, candidate_id: str) -> Ed25519PublicKey:
-        try:
-            return self.terminals[candidate_id]
-        except KeyError:
-            raise ValueError("unknown candidate") from None
+    def _terminal(self, db: sqlite3.Connection, candidate_id: str) -> tuple[Ed25519PublicKey, str | None]:
+        if key := self.terminals.get(candidate_id):
+            return key, None
+        row = db.execute(
+            "SELECT current_proof FROM boot_evidence WHERE candidate_id = ?", (candidate_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError("unknown candidate")
+        proof = row[0]
+        return Ed25519PublicKey.from_public_bytes(bytes.fromhex(json.loads(proof)["signing_key"])), proof
 
     def paper_for(self, candidate_id: str) -> dict[str, Any]:
         """Return the candidate's shuffled paper, with the same order on every request."""
-        self._terminal(candidate_id)
 
         def shuffle(db: sqlite3.Connection) -> tuple[str, str]:
+            self._terminal(db, candidate_id)
             query = "SELECT qids, option_permutations FROM shuffle WHERE candidate_id = ?"
             if row := db.execute(query, (candidate_id,)).fetchone():
                 return row
@@ -150,32 +164,41 @@ class ExamSession:
 
         Sending the stored sheet again succeeds, so a terminal can safely retry after a timeout.
         """
-        try:
-            self._terminal(candidate_id).verify(signature, sheet)
-        except InvalidSignature as exc:
-            raise ValueError("invalid terminal signature") from exc
-        try:
-            fields = json.loads(sheet)
-            answers = fields.pop("answers")
-            valid = (
-                fields == self._sheet_context(candidate_id)
-                and answers.keys() == self._questions.keys()
-                and all(answer is None or answer in tuple(CHOICES) for answer in answers.values())
-            )
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
-            raise ValueError("invalid answer sheet") from exc
-        if not valid:
-            raise ValueError("answer sheet does not match this exam paper")
 
         def store(db: sqlite3.Connection) -> None:
-            query = "SELECT sheet FROM submission WHERE candidate_id = ?"
-            if stored := db.execute(query, (candidate_id,)).fetchone():
+            query = "SELECT sheet, signature FROM submission WHERE candidate_id = ?"
+            stored = db.execute(query, (candidate_id,)).fetchone()
+            if stored == (sheet, signature):
+                return
+            key, proof = self._terminal(db, candidate_id)
+            try:
+                key.verify(signature, sheet)
+            except InvalidSignature as exc:
+                raise ValueError("invalid terminal signature") from exc
+            try:
+                fields = json.loads(sheet)
+                answers = fields.pop("answers")
+                valid = (
+                    fields == self._sheet_context(candidate_id)
+                    and answers.keys() == self._questions.keys()
+                    and all(answer is None or answer in tuple(CHOICES) for answer in answers.values())
+                )
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise ValueError("invalid answer sheet") from exc
+            if not valid:
+                raise ValueError("answer sheet does not match this exam paper")
+            if stored is not None:
                 if stored[0] != sheet:
                     raise ValueError("candidate has already submitted")
                 return
             if db.execute("SELECT close_record FROM session").fetchone()[0] is not None:
                 raise ValueError("exam is closed")
             db.execute("INSERT INTO submission VALUES (?, ?, ?)", (candidate_id, sheet, signature))
+            if proof is not None:
+                db.execute(
+                    "UPDATE boot_evidence SET submitted_proof = ? WHERE candidate_id = ?",
+                    (proof, candidate_id),
+                )
 
         self._run(store)
 
@@ -222,17 +245,24 @@ class ExamSession:
     def export_upload(self) -> dict[str, Any]:
         """Return the close record and every signed sheet, in Merkle leaf order."""
 
-        def read(db: sqlite3.Connection) -> tuple[bytes, list[tuple[str, bytes, bytes]]]:
+        def read(db: sqlite3.Connection) -> tuple[bytes, list[tuple[str, bytes, bytes, str | None]]]:
             record = db.execute("SELECT close_record FROM session").fetchone()[0]
             if record is None:
                 raise ValueError("exam is still open")
-            return record, db.execute("SELECT * FROM submission ORDER BY candidate_id").fetchall()
+            rows = db.execute(
+                """SELECT submission.candidate_id, sheet, signature, submitted_proof
+                FROM submission LEFT JOIN boot_evidence USING (candidate_id)
+                ORDER BY submission.candidate_id"""
+            )
+            return record, rows.fetchall()
 
         record, rows = self._run(read)
-        sheets = [
-            {"candidate_id": candidate_id, "sheet": _encode(sheet), "signature": _encode(signature)}
-            for candidate_id, sheet, signature in rows
-        ]
+        sheets = []
+        for candidate_id, sheet, signature, proof in rows:
+            entry = {"candidate_id": candidate_id, "sheet": _encode(sheet), "signature": _encode(signature)}
+            if proof is not None:
+                entry["boot"] = json.loads(proof)
+            sheets.append(entry)
         return {"close_record": _encode(record), "sheets": sheets}
 
 
