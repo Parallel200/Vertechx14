@@ -46,3 +46,8 @@ caption { text-align: left; font-weight: 700; }
 td, th { padding: .65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 figure { margin: 1rem 0; }
 figure svg { width: 100%; height: auto; }
+button { font: inherit; padding: .3rem .8rem; border: 1px solid #0b0b0b; border-radius: .3rem; background: #fff; cursor: pointer; }
+button:hover { background: #0b0b0b; color: #fff; }
+input, textarea { font: inherit; padding: .3rem .5rem; border: 1px solid var(--gray); border-radius: .3rem; max-width: 100%; }
+.message { overflow-wrap: anywhere; }
+.words { font-size: 1.25rem; font-weight: 650; }

@@ -200,6 +200,16 @@ To check an upload against the record:
 Each sheet's own signature verifies with the candidate's registered terminal
 key.
 
+## PIN attempts
+
+A hub counts wrong PIN attempts in a local database, so a restart does not
+reset them. The third wrong attempt in a row starts a wait of 5 seconds, which
+doubles up to 60 seconds. Attempts made during the wait are refused without
+checking the PINs and do not extend it. Correct PINs reset the count. The hub's
+private log gets one `pin_attempt` event per attempt with `centre`, `result`
+(`accepted`, `wrong` or `refused`), `failures` and `retry_after_seconds` where
+they apply, and never a PIN.
+
 ## Answer upload
 
 The hub exports the close record and all sheets in leaf order. Binary fields
@@ -220,6 +230,8 @@ recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 The first accepted close record wins for each exam, slot and centre.
 An identical close record may be uploaded again with its matching sheets.
 Uploads larger than 8 MiB receive status 413.
+After 20 rejected uploads in a minute, a client receives status 429 with a
+`Retry-After` header until the minute ends. Accepted uploads are not counted.
 
 ## Key registry
 
@@ -342,3 +354,54 @@ python -m ghostpaper.integrity.translog readiness --roster roster.json --availab
 The command prints a readiness message and exits with status 0 when at least
 three trustees are available, including at least one outsider. It exits with
 status 1 if the available trustees fall short or the roster is invalid.
+
+## Exam folder
+
+`python -m ghostpaper.setup exam/` writes this folder. `ghostpaper/exam_folder.py` reads it with
+`load_board(exam)`, `load_holders(exam)` and `load_centre(exam / "centres" / "C042")`. Setup sees every paper,
+key and share, so run it on an offline machine, give each holder and centre only its own files, and then
+delete the rest.
+
+```
+exam/exam.json                exam id, number of centres, starts_at (ISO 8601 with a UTC offset)
+exam/board/                   board.key board.pub papers.json assignments.json contingency.json
+                              commitment.json share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
+exam/holders/                 trustee-1..5.json  time-service-1..3.json
+exam/centres/C042/            exam.json board.pub device.key hub.key pins.json terminal-manifest.json
+                              package.json manifest.json contingency/{package,manifest}.json
+                              tls/{board-ca.pem,hub.pem,hub.key} terminals/C042-001.key
+```
+
+| File | Content |
+|---|---|
+| `*.key`, `board.pub` outside `tls/` | Raw 32-byte keys. `device.key` is X25519, the others are Ed25519. `tls/` uses PEM |
+| `holders/*.json` | `group` (0 trustee, 1 time service), `index`, and `shares`: slot number to share in hex |
+| `pins.json` | Two Argon2id hashes. Setup prints the PINs once and does not store them |
+| `share-hashes.json` | Slot number to the holder hashes that are also in every signed manifest |
+| `package.json`, `manifest.json` | Output of `seal`. The centre's main paper is slot 1 |
+| `contingency/` | The centre's reserve paper, slot 2. It needs its own release |
+| `contingency.json` | Reserve paper id to the centres that hold it. Several centres share one |
+| `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
+
+The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.
+
+## Release desk
+
+```sh
+python -m ghostpaper.release.desk exam/
+```
+
+The page runs on `127.0.0.1:8070`. Each holder presses **Release my share**. The time services refuse before
+`starts_at`. When three trustees and two time services have released, the page shows the 92-byte message in hex
+and the 17 words, and `shares_published` goes into `exam/board/translog.jsonl`. A reserve paper needs a new
+set of approvals for a named centre and is logged as `contingency_release`.
+
+`exam/release.json` keeps the holder names and release times, so the desk can restart. It holds no shares.
+
+Limits:
+
+- The desk has no accounts, and one computer holds every share. It shows the approval steps for one exam. In a
+  real exam, each holder would keep their share on their own computer.
+- The start time comes from this computer's clock.
+- All reserve packages share one release secret. A reserve release also fits the other centres' reserve
+  packages, which still need their own device key and PINs.
