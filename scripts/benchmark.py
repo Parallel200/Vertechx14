@@ -545,13 +545,17 @@ def _reword(text: str) -> str:
 
 
 def benchmark_leaks(
-    required: int = REQUIRED, national: int = NATIONAL, sizes: tuple[int, ...] = (5, 20, 90), leaks: int = 100
+    required: int = REQUIRED,
+    national: int = NATIONAL,
+    sizes: tuple[int, ...] = (2, 3, 5, 20, 90),
+    leaks: int = 300,
 ) -> list[Row]:
-    """Match leaks made from random questions of one centre paper against every paper, one process.
+    """Match reworded leaks of one centre's paper against every paper, in one process.
 
-    A leak counts as traced when the right paper explains more of its questions than any other paper.
-    It is tied when several papers explain it equally well, and wrong when another paper explains more.
-    Reworded leaks have a new opening and no topic or item label, but keep the numbers.
+    Accuracy here is on our own synthetic rewording only: a new opening and no topic or item label, with
+    the numbers kept. It is not an evaluation on realistic leaks. The right paper is ranked first when it
+    explains more of the leak than any other paper, tied when others explain it equally well, and wrong
+    when another paper explains more.
     """
     profile = load_profile()
     bank = make_bank(0, profile)
@@ -561,36 +565,34 @@ def benchmark_leaks(
     for papers, _ in builds:
         start = time.perf_counter()
         matcher = LeakMatcher(bank, papers)
-        setup = time.perf_counter() - start
+        index_seconds = time.perf_counter() - start
         centre_papers = [paper for paper in papers if paper["kind"] == "main"]
-        for wording, rewrite in (("exact", str), ("reworded", _reword)):
-            for size in sizes:
-                rng = random.Random(size)  # noqa: S311 - reproducible synthetic leaks
-                times, traced, wrong = [], 0, 0
-                for _ in range(leaks):
-                    paper = rng.choice(centre_papers)
-                    leak = [rewrite(bank.get(qid).text) for qid in rng.sample(paper["qids"], size)]
-                    start = time.perf_counter()
-                    report = matcher.match_leak(leak)
-                    times.append((time.perf_counter() - start) * 1000)
-                    if report.best_count > report.next_best_count:
-                        traced += report.best == paper["paper_id"]
-                        wrong += report.best != paper["paper_id"]
-                p50, p95 = percentiles(times)
-                rows.append(
-                    {
-                        "Centre papers": len(centre_papers),
-                        "Wording": wording,
-                        "Questions leaked": size,
-                        "Leaks": leaks,
-                        "Traced": traced,
-                        "Tied": leaks - traced - wrong,
-                        "Wrong": wrong,
-                        "p50 ms": round(p50, 1),
-                        "p95 ms": round(p95, 1),
-                        "Setup seconds": round(setup, 2),
-                    }
-                )
+        for size in sizes:
+            rng = random.Random(size)  # noqa: S311 - reproducible synthetic leaks
+            times, first, wrong = [], 0, 0
+            for _ in range(leaks):
+                paper = rng.choice(centre_papers)
+                leak = [_reword(bank.get(qid).text) for qid in rng.sample(paper["qids"], size)]
+                start = time.perf_counter()
+                report = matcher.match_leak(leak)
+                times.append((time.perf_counter() - start) * 1000)
+                if report.best_count > report.next_best_count:
+                    first += report.best == paper["paper_id"]
+                    wrong += report.best != paper["paper_id"]
+            p50, p95 = percentiles(times)
+            rows.append(
+                {
+                    "Centre papers": len(centre_papers),
+                    "Index build seconds": round(index_seconds, 2),
+                    "Questions leaked": size,
+                    "Leaks": leaks,
+                    "Right paper first": first,
+                    "Tied": leaks - first - wrong,
+                    "Wrong paper first": wrong,
+                    "p50 ms": round(p50, 1),
+                    "p95 ms": round(p95, 1),
+                }
+            )
     return rows
 
 
