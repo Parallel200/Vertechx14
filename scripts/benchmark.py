@@ -16,27 +16,45 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import partial
+from http.client import HTTPException
+from multiprocessing.connection import Connection
 from multiprocessing.pool import Pool
 from pathlib import Path
 from statistics import quantiles
+from tempfile import TemporaryDirectory, TemporaryFile
 
 from argon2 import PasswordHasher
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from ghostpaper.bank import make_bank
+from ghostpaper.exam_paper import encode_paper
 from ghostpaper.generator import GenConfig, Generator, check
+from ghostpaper.hub.app import app as hub
+from ghostpaper.hub.exam import ExamSession
+from ghostpaper.hub.serve import serve
+from ghostpaper.hub.terminals import TerminalGate
+from ghostpaper.integrity import inclusion_proof, leaf_hash, merkle_root, verify_inclusion
+from ghostpaper.integrity.close_record import CloseRecord, sheet_leaf, sign_record, verify_record
 from ghostpaper.profile import load_profile
 from ghostpaper.release.code import encode_code
-from ghostpaper.release.shares import combine, deal, decode_shares, encode_shares
+from ghostpaper.release.shares import combine, deal, decode_shares, encode_shares, exam_tag
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import open_package, seal
+from ghostpaper.sealing.terminals import approve_terminal
+from ghostpaper.terminal.client import answer, post
+from ghostpaper.terminal.exam import DIRECTORY as TERMINAL_FILES
+from ghostpaper.terminal.exam import sign_sheet
 
 REQUIRED, NATIONAL, STRETCH = 500, 5_400, 54_000
+REQUIRED_CANDIDATES, NATIONAL_CANDIDATES = 211_000, 2_279_000  # both about 422 a centre
 SLOT = 1
+CLOSED_AT = 1_800_000_000
 PROCESSES = 6
 SCANNED_PAPER_BYTES = 1_000_000
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -52,6 +70,7 @@ class Exam:
         self.bank = make_bank(0, self.profile)
         self.pools = [self.bank.by_topic(topic) for topic in range(self.profile.bank.topics)]
         self.board_key = generate_board_key()
+        self.hub_key = Ed25519PrivateKey.generate()
         self.id = self.profile.exam.id
         self.R, trustees, time_services, self.share_hashes = deal(self.profile, self.id, SLOT)
         release = self.profile.release
@@ -60,12 +79,13 @@ class Exam:
         self.code = encode_code(self.R, self.id, SLOT)
         self.scan = random.Random(0).randbytes(SCANNED_PAPER_BYTES)  # noqa: S311 - filler, not a secret
 
-    def paper(self, centre: int) -> bytes:
-        """Question text and options for a random topic-balanced paper, the same on every run."""
+    def qids(self, centre: int) -> list[str]:
+        """Questions of a random topic-balanced paper, the same on every run."""
         rng = random.Random(centre)  # noqa: S311 - reproducible synthetic papers
-        questions = [q for pool in self.pools for q in rng.sample(pool, self.profile.paper.per_topic)]
-        content = [{"qid": q.qid, "text": q.text, "options": q.options} for q in questions]
-        return json.dumps(content, separators=(",", ":")).encode()
+        return [q.qid for pool in self.pools for q in rng.sample(pool, self.profile.paper.per_topic)]
+
+    def paper(self, centre: int) -> bytes:
+        return encode_paper(self.bank, f"P{centre:04d}", 1, self.qids(centre))
 
     def seal(self, paper: bytes, centre: int, device_key: X25519PrivateKey):
         return seal(
@@ -131,6 +151,11 @@ def latency(operation: Callable[[], object], runs: int) -> tuple[float, float]:
         start = time.perf_counter()
         operation()
         times.append((time.perf_counter() - start) * 1000)
+    return percentiles(times)
+
+
+def percentiles(times: list[float]) -> tuple[float, float]:
+    """Return p50 and p95."""
     cuts = quantiles(times, n=20, method="inclusive")
     return round(cuts[9], 3), round(cuts[18], 3)
 
@@ -257,34 +282,257 @@ def benchmark_unlock(combine_runs: int = 1000, unlock_runs: int = 100) -> list[R
     return rows
 
 
-def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: int = 3) -> list[Row]:
+def _build_papers(task: tuple[int, int, int]) -> tuple[list[dict], float]:
+    count, passes, seed = task
+    profile = load_profile()
+    start = time.perf_counter()
+    config = GenConfig(n_papers=count, passes=passes)
+    papers = Generator(make_bank(0, profile), seed=seed, config=config, profile=profile).build()
+    return papers, time.perf_counter() - start
+
+
+def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: int = 5) -> list[Row]:
     """Generate one paper per centre from the profile's question bank, then run the full fairness gate.
 
-    Generation uses one process, because each paper is checked against all earlier ones.
+    Each build uses one process, because each paper is checked against all earlier ones; builds for
+    different seeds ran side by side. Three balancing passes is the generator's default.
     """
     profile = load_profile()
     bank = make_bank(0, profile)
+    cases = [(required, 3), (national, 3), (national, 6)]
+    tasks = [(count, passes, seed) for count, passes in cases for seed in range(seeds)]
+    with mp.get_context("fork").Pool(min(PROCESSES, seeds)) as pool:
+        builds = pool.map(_build_papers, tasks, chunksize=1)
     rows = []
-    for count, seed in [(count, seed) for count in (required, national) for seed in range(seeds)]:
+    for (_, passes, seed), (papers, build_seconds) in zip(tasks, builds, strict=True):
         with peak_memory() as peak:
             start = time.perf_counter()
-            papers = Generator(bank, seed=seed, config=GenConfig(n_papers=count), profile=profile).build()
-            built = time.perf_counter()
             report = check(papers, bank, profile)
-            checked = time.perf_counter()
+            gate_seconds = time.perf_counter() - start
         rows.append(
             {
-                "Bank questions": len(bank.questions),
                 "Centre papers": report["n_main"],
+                "Balancing passes": passes,
                 "Seed": seed,
-                "Build seconds": round(built - start, 1),
-                "Gate seconds": round(checked - built, 1),
                 "Gate": "pass" if report["passed"] else "FAIL",
                 f"Max overlap (limit {report['overlap_cap']})": report["overlap_max"],
                 f"Max score spread (limit {report['spread_limit']})": max(report["spread_marks"].values()),
+                "Build seconds": round(build_seconds, 1),
+                "Gate seconds": round(gate_seconds, 1),
+                "Gate memory MB": peak["MB"],
+            }
+        )
+    return rows
+
+
+def _centre_leaves(centre: int, candidates: int) -> tuple[list[bytes], int]:
+    """Write one centre's final answer sheets. Returns their Merkle leaves and total size."""
+    rng = random.Random(centre)  # noqa: S311 - reproducible synthetic answers
+    context = {"exam": exam.id, "slot": SLOT, "centre": centre, "paper_id": f"P{centre:04d}", "version": 1}
+    qids = exam.qids(centre)
+    leaves, size = [], 0
+    for number in range(1, candidates + 1):
+        candidate_id = f"C{centre:04d}-{number:04d}"
+        answers = dict(zip(qids, rng.choices("ABCD", k=len(qids)), strict=True))
+        fields = {**context, "candidate_id": candidate_id, "answers": answers}
+        sheet = json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()
+        leaves.append(sheet_leaf(exam.id, SLOT, centre, candidate_id, sheet))
+        size += len(sheet)
+    return leaves, size
+
+
+def _close_centre(task: tuple[int, int]) -> tuple[bytes, int]:
+    centre, candidates = task
+    leaves, size = _centre_leaves(centre, candidates)
+    record = CloseRecord(exam_tag(exam.id), SLOT, centre, len(leaves), merkle_root(leaves), CLOSED_AT)
+    return sign_record(record, exam.hub_key), size
+
+
+def _prove_candidate(centre: int, candidates: int, records: list[bytes], national_root: bytes) -> int:
+    """Link one candidate's sheet to the national root, as an auditor would. Returns the proof's bytes."""
+    leaves, _ = _centre_leaves(centre, candidates)
+    record = verify_record(records[centre - 1], exam.hub_key.public_key())
+    sheet_index, record_index = candidates // 2, centre - 1
+    sheet_proof = inclusion_proof(leaves, sheet_index)
+    record_proof = inclusion_proof(records, record_index)
+    if not (
+        verify_inclusion(leaf_hash(leaves[sheet_index]), sheet_index, record.count, sheet_proof, record.root)
+        and verify_inclusion(
+            leaf_hash(records[record_index]), record_index, len(records), record_proof, national_root
+        )
+    ):
+        raise RuntimeError("the candidate's proof does not verify")
+    return sum(map(len, sheet_proof + record_proof)) + len(records[record_index])
+
+
+def benchmark_records(
+    required: tuple[int, int] = (REQUIRED, REQUIRED_CANDIDATES),
+    national: tuple[int, int] = (NATIONAL, NATIONAL_CANDIDATES),
+) -> list[Row]:
+    """Close every centre, then combine the signed close records into one national Merkle root.
+
+    Closing includes writing the synthetic answer sheets, and here one laptop does it for all centres.
+    The board then verifies every record's signature and builds the root in one process. The proof links
+    one candidate's sheet to the national root; it includes the centre's close record.
+    """
+    shared = Exam()
+    _start_worker(shared)
+    rows = []
+    for centres, candidates in (required, national):
+        each, extra = divmod(candidates, centres)
+        tasks = [(centre, each + (centre <= extra)) for centre in range(1, centres + 1)]
+        with worker_pool(shared, PROCESSES) as pool, peak_memory() as peak:
+            start = time.perf_counter()
+            closed = pool.map(_close_centre, tasks, chunksize=8)
+            close_seconds = time.perf_counter() - start
+            records = [record for record, _ in closed]
+            start = time.perf_counter()
+            counted = sum(verify_record(record, shared.hub_key.public_key()).count for record in records)
+            root = merkle_root(records)
+            root_seconds = time.perf_counter() - start
+        if counted != candidates:
+            raise RuntimeError("the close records do not cover every answer sheet")
+        rows.append(
+            {
+                "Centres": centres,
+                "Answer sheets": counted,
+                "Sheets MB": round(sum(size for _, size in closed) / 1e6),
+                "Processes": PROCESSES,
+                "Close all centres, seconds": round(close_seconds, 1),
+                "Sheets/s": round(counted / close_seconds),
+                "Verify records and build root, seconds": round(root_seconds, 2),
+                "Proof bytes for one candidate": _prove_candidate(*tasks[centres // 2], records, root),
                 "Peak memory MB": peak["MB"],
             }
         )
+    return rows
+
+
+def _run_hub(pipe: Connection, database: Path, terminal_keys: dict[str, bytes]) -> None:
+    """Serve one exam from the real hub app until told to stop, then close it and return the record."""
+    keys = {name: Ed25519PublicKey.from_public_bytes(key) for name, key in terminal_keys.items()}
+    hub.state.exam = ExamSession(
+        database, exam=exam.id, slot=SLOT, centre=1, paper=exam.paper(1), terminals=keys, hub_key=exam.hub_key
+    )
+    approval = approve_terminal(TERMINAL_FILES, exam.board_key)
+    hub.state.terminal_gate = TerminalGate(exam.board_key.public_key(), approval, keys)
+    with serve(hub) as address:
+        pipe.send(address)
+        pipe.recv()
+    pipe.send(hub.state.exam.close())
+
+
+def _open_exam(address: str, name: str, key: Ed25519PrivateKey, _: None) -> tuple[int, dict]:
+    status, reply = post(address, "/terminal/challenge", {"terminal_id": name})
+    if status == 200:
+        proof = answer(name, key, bytes.fromhex(reply["nonce"]), TERMINAL_FILES)
+        status, reply = post(address, "/terminal/paper", proof)
+    return status, reply
+
+
+def _submit(address: str, name: str, key: Ed25519PrivateKey, paper: str) -> tuple[int, dict]:
+    fields = json.loads(paper)
+    answers = {question["qid"]: "A" for question in fields["questions"]}
+    return post(address, "/exam/submit", sign_sheet(fields, answers, key))
+
+
+def _candidates(
+    task: tuple[Callable, str, list[tuple], float],
+) -> list[tuple[str, float, float, dict | None]]:
+    """Act for a group of candidates, one thread each, at their arrival times."""
+    action, address, people, start_at = task
+
+    def act(person: tuple[str, bytes, str | None, float]) -> tuple[str, float, float, dict | None]:
+        name, raw_key, paper, delay = person
+        key = Ed25519PrivateKey.from_private_bytes(raw_key)
+        time.sleep(max(0, start_at + delay - time.time()))
+        start = time.perf_counter()
+        try:
+            status, reply = action(address, name, key, paper)
+        except (OSError, HTTPException, ValueError):  # timed out, dropped or not JSON
+            status, reply = 0, {}
+        milliseconds = (time.perf_counter() - start) * 1000
+        return name, milliseconds, time.time() - start_at, reply if status == 200 else None
+
+    with ThreadPoolExecutor(len(people)) as threads:
+        return list(threads.map(act, people))
+
+
+def _disk_sync(folder: Path) -> float:
+    """Return the p95 time in milliseconds to write 4 KB to this disk and wait until it is stored."""
+    with TemporaryFile(dir=folder) as file:
+
+        def write() -> None:
+            file.write(bytes(4096))
+            file.flush()
+            os.fsync(file.fileno())
+
+        return latency(write, 50)[1]
+
+
+def benchmark_hub(
+    sizes: tuple[int, ...] = (500, 1000),
+    windows: tuple[float, ...] = (0, 30),
+    clients: int = 4,
+    disk: Path = DOCS.parent,
+) -> list[Row]:
+    """Serve one centre's whole exam from a single hub process over loopback HTTP.
+
+    Every candidate passes the terminal check, fetches a shuffled paper and submits a signed sheet, either
+    all at the same moment or spread evenly over a window. A failed request is not retried, and the terminal
+    gives up after 10 s. Latency covers successful operations, with the simulated terminals on the same
+    machine. Every accepted sheet is in the signed close record. The answer database is on disk, and
+    the disk sync time just before each run shows how busy that disk was.
+    """
+    shared = Exam()
+    _start_worker(shared)
+    fork = mp.get_context("fork")
+    rows = []
+    for count, window in [(count, window) for count in sizes for window in windows]:
+        keys = {f"C0001-{number:04d}": Ed25519PrivateKey.generate() for number in range(1, count + 1)}
+        public = {name: key.public_key().public_bytes_raw() for name, key in keys.items()}
+        with TemporaryDirectory(dir=disk) as folder:
+            sync = round(_disk_sync(Path(folder)), 1)
+            pipe, hub_pipe = fork.Pipe()
+            server = fork.Process(target=_run_hub, args=(hub_pipe, Path(folder) / "hub.sqlite", public))
+            server.start()
+            if not pipe.poll(30):
+                raise RuntimeError("the hub did not start")
+            address = pipe.recv()
+            papers: dict[str, str | None] = dict.fromkeys(keys)
+            with fork.Pool(clients) as pool:
+                for label, action in (("Open the exam", _open_exam), ("Submit answers", _submit)):
+                    people = [
+                        (name, keys[name].private_bytes_raw(), paper, window * index / count)
+                        for index, (name, paper) in enumerate(papers.items())
+                    ]
+                    start_at = time.time() + 2  # time for every client thread to start
+                    groups = [(action, address, people[i::clients], start_at) for i in range(clients)]
+                    results = [result for group in pool.map(_candidates, groups) for result in group]
+                    accepted = {name: reply for name, _, _, reply in results if reply is not None}
+                    times = [milliseconds for name, milliseconds, _, _ in results if name in accepted]
+                    p50, p95 = percentiles(times) if len(times) > 1 else (0.0, 0.0)
+                    rows.append(
+                        {
+                            "Candidates": count,
+                            "Arrival": f"over {window:g} s" if window else "all at once",
+                            "Operation": label,
+                            "Attempts": len(results),
+                            "Errors": len(results) - len(accepted),
+                            "p50 ms": round(p50),
+                            "p95 ms": round(p95),
+                            "Slowest ms": round(max(times, default=0)),
+                            "All finished after, seconds": round(max(done for _, _, done, _ in results), 1),
+                            "Disk sync p95 ms": sync,
+                        }
+                    )
+                    if action is _open_exam:
+                        papers = {name: reply["paper"] for name, reply in accepted.items()}
+            pipe.send("stop")
+            record = verify_record(pipe.recv(), shared.hub_key.public_key())
+            server.join()
+        if record.count < len(accepted):
+            raise RuntimeError("the hub lost an accepted answer sheet")
     return rows
 
 
@@ -293,6 +541,8 @@ PARTS: dict[str, tuple[str, Callable[[], list[Row]]]] = {
     "release": ("One release message for every centre", benchmark_release),
     "unlock": ("Unlocking at one hub", benchmark_unlock),
     "papers": ("Generating papers", benchmark_papers),
+    "records": ("Closing the exam", benchmark_records),
+    "hub": ("One hub under load", benchmark_hub),
 }
 
 

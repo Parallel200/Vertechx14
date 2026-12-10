@@ -11,13 +11,13 @@ The 1 MB scan is random filler. Hub device keys already exist when the timer sta
 
 | Paper | Centres | Processes | Seconds | Packages/s | Paper KB (mean) | Package KB (mean) | All packages MB | Peak memory MB |
 |---|---|---|---|---|---|---|---|---|
-| text | 500 | 1 | 0.16 | 3,171 | 14.0 | 29.3 | 14.6 | 40.4 |
-| text | 500 | 6 | 0.04 | 12,886 | 14.0 | 29.3 | 14.6 | 60.1 |
-| text | 5,400 | 6 | 0.36 | 14,846 | 14.0 | 29.3 | 158.0 | 70.0 |
-| text | 54,000 | 6 | 3.66 | 14,743 | 14.0 | 29.3 | 1,580.0 | 87.0 |
-| 1 MB scan | 5,400 | 6 | 10.77 | 502 | 1,000.0 | 2,001.3 | 10,806.9 | 93.9 |
+| text | 500 | 1 | 0.17 | 3,022 | 14.0 | 29.3 | 14.7 | 82.0 |
+| text | 500 | 6 | 0.04 | 12,385 | 14.0 | 29.3 | 14.7 | 114.6 |
+| text | 5,400 | 6 | 0.38 | 14,070 | 14.0 | 29.3 | 158.5 | 119.3 |
+| text | 54,000 | 6 | 3.77 | 14,333 | 14.0 | 29.4 | 1,584.9 | 131.2 |
+| 1 MB scan | 5,400 | 6 | 10.54 | 512 | 1,000.0 | 2,001.3 | 10,806.9 | 148.3 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.2 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 1.6 before the run; commit fc15049, 2026-12-10 13:48 UTC.
 
 ## One release message for every centre
 
@@ -29,7 +29,7 @@ Send one release message to every centre, and count the centres whose own packag
 | 5,400 | 92 | 23 | 5,400 |
 | 54,000 | 92 | 23 | 54,000 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 25.5 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 2.6 before the run; commit fc15049, 2026-12-10 13:48 UTC.
 
 ## Unlocking at one hub
 
@@ -37,25 +37,73 @@ Time one hub's work at release. It does not depend on the number of centres.
 
 | Hub operation | Runs | p50 ms | p95 ms |
 |---|---|---|---|
-| Verify shares and rebuild R | 1,000 | 0.763 | 0.816 |
-| Full unlock from shares, with two PINs | 100 | 87.826 | 92.362 |
-| Full unlock from the release code, with two PINs | 100 | 87.415 | 90.461 |
+| Verify shares and rebuild R | 1,000 | 0.77 | 0.808 |
+| Full unlock from shares, with two PINs | 100 | 89.505 | 91.642 |
+| Full unlock from the release code, with two PINs | 100 | 88.885 | 92.622 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 19.8 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.4 before the run; commit fc15049, 2026-12-10 13:49 UTC.
 
 ## Generating papers
 
 Generate one paper per centre from the profile's question bank, then run the full fairness gate.
 
-Generation uses one process, because each paper is checked against all earlier ones.
+Each build uses one process, because each paper is checked against all earlier ones; builds for
+different seeds ran side by side. Three balancing passes is the generator's default.
 
-| Bank questions | Centre papers | Seed | Build seconds | Gate seconds | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Peak memory MB |
+| Centre papers | Balancing passes | Seed | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Build seconds | Gate seconds | Gate memory MB |
 |---|---|---|---|---|---|---|---|---|
-| 3,000 | 500 | 0 | 3.0 | 0.2 | pass | 8 | 0.3624 | 43.2 |
-| 3,000 | 500 | 1 | 2.9 | 0.2 | pass | 8 | 0.4022 | 34.6 |
-| 3,000 | 500 | 2 | 2.9 | 0.2 | pass | 8 | 0.3566 | 44.5 |
-| 3,000 | 5,400 | 0 | 99.7 | 18.8 | pass | 8 | 0.4433 | 1,594.1 |
-| 3,000 | 5,400 | 1 | 100.7 | 18.7 | pass | 8 | 0.4511 | 1,628.5 |
-| 3,000 | 5,400 | 2 | 102.5 | 19.2 | FAIL | 8 | 0.5568 | 1,626.3 |
+| 500 | 3 | 0 | pass | 8 | 0.3624 | 3.2 | 0.2 | 93.0 |
+| 500 | 3 | 1 | pass | 8 | 0.4022 | 3.0 | 0.2 | 97.6 |
+| 500 | 3 | 2 | pass | 8 | 0.3566 | 4.4 | 0.2 | 95.5 |
+| 500 | 3 | 3 | pass | 8 | 0.4177 | 3.0 | 0.2 | 96.5 |
+| 500 | 3 | 4 | pass | 8 | 0.3821 | 3.1 | 0.2 | 97.5 |
+| 5,400 | 3 | 0 | pass | 8 | 0.4433 | 124.1 | 18.5 | 1,657.5 |
+| 5,400 | 3 | 1 | pass | 8 | 0.4511 | 141.0 | 18.6 | 1,683.6 |
+| 5,400 | 3 | 2 | FAIL | 8 | 0.5568 | 109.3 | 18.9 | 1,683.6 |
+| 5,400 | 3 | 3 | pass | 8 | 0.465 | 108.8 | 18.9 | 1,685.1 |
+| 5,400 | 3 | 4 | pass | 8 | 0.4562 | 110.9 | 18.7 | 1,686.9 |
+| 5,400 | 6 | 0 | pass | 8 | 0.3142 | 150.0 | 18.5 | 1,687.2 |
+| 5,400 | 6 | 1 | pass | 8 | 0.3214 | 148.3 | 18.4 | 1,686.9 |
+| 5,400 | 6 | 2 | pass | 8 | 0.343 | 197.7 | 18.5 | 1,683.1 |
+| 5,400 | 6 | 3 | pass | 8 | 0.3235 | 146.5 | 18.6 | 1,686.4 |
+| 5,400 | 6 | 4 | pass | 8 | 0.4496 | 145.1 | 18.8 | 1,687.8 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.4 before the run; commit 289e1ee, 2026-12-10 13:17 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 6.6 before the run; commit 8737e8c, 2026-12-10 13:30 UTC.
+
+## Closing the exam
+
+Close every centre, then combine the signed close records into one national Merkle root.
+
+Closing includes writing the synthetic answer sheets, and here one laptop does it for all centres.
+The board then verifies every record's signature and builds the root in one process. The proof links
+one candidate's sheet to the national root; it includes the centre's close record.
+
+| Centres | Answer sheets | Sheets MB | Processes | Close all centres, seconds | Sheets/s | Verify records and build root, seconds | Proof bytes for one candidate | Peak memory MB |
+|---|---|---|---|---|---|---|---|---|
+| 500 | 211,000 | 327 | 6 | 0.9 | 223,378 | 0.04 | 684 | 86.9 |
+| 5,400 | 2,279,000 | 3,532 | 6 | 10.0 | 228,276 | 0.42 | 812 | 87.9 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 0.3 before the run; commit fc15049, 2026-12-10 13:48 UTC.
+
+## One hub under load
+
+Serve one centre's whole exam from a single hub process over loopback HTTP.
+
+Every candidate passes the terminal check, fetches a shuffled paper and submits a signed sheet, either
+all at the same moment or spread evenly over a window. A failed request is not retried, and the terminal
+gives up after 10 s. Latency covers successful operations, with the simulated terminals on the same
+machine. Every accepted sheet is in the signed close record. The answer database is on disk, and
+the disk sync time just before each run shows how busy that disk was.
+
+| Candidates | Arrival | Operation | Attempts | Errors | p50 ms | p95 ms | Slowest ms | All finished after, seconds | Disk sync p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | all at once | Open the exam | 500 | 0 | 1,017 | 1,080 | 1,089 | 1.1 | 1.3 |
+| 500 | all at once | Submit answers | 500 | 0 | 240 | 278 | 300 | 0.3 | 1.3 |
+| 500 | over 30 s | Open the exam | 500 | 0 | 7 | 9 | 21 | 29.9 | 1.4 |
+| 500 | over 30 s | Submit answers | 500 | 0 | 5 | 5 | 18 | 29.9 | 1.4 |
+| 1,000 | all at once | Open the exam | 1,000 | 0 | 2,103 | 2,197 | 2,212 | 2.2 | 1.6 |
+| 1,000 | all at once | Submit answers | 1,000 | 0 | 489 | 573 | 623 | 0.6 | 1.6 |
+| 1,000 | over 30 s | Open the exam | 1,000 | 0 | 7 | 9 | 287 | 30.0 | 1.4 |
+| 1,000 | over 30 s | Submit answers | 1,000 | 0 | 7 | 16 | 27 | 30.0 | 1.4 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 0.4 before the run; commit 8000b99, 2026-12-10 13:44 UTC.
