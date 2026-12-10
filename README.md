@@ -40,7 +40,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 1. Generate per-centre papers and run the fairness gate. See `/fairness`.
 2. Publish the assignment Merkle root and tree size before exam day. See [assignment commitment](docs/formats.md#assignment-commitment).
 3. Seal the paper to the centre hub’s device key and sign the manifest. See [sealing tests](tests/test_sealing.py).
-4. Collect shares from both groups. The hub can use the share message, capped at 200 bytes by the profile, or a code carrying the reconstructed secret. Opening the package also requires the hub’s device key and both PINs. See `/release` and [release tests](tests/test_release.py).
+4. Collect shares from both groups. The hub can use the share message, capped at 200 bytes by the profile, or a code carrying the reconstructed secret. The hub uses both PINs to decrypt its device key, then uses that key and the release secret to open the package. See `/release` and [release tests](tests/test_release.py).
 5. Check the terminal before serving the paper over TLS. The terminal signs the final sheet. See [the terminal OS](os/README.md) and [hub link and final sheet formats](docs/formats.md#hub-link).
 6. Close the exam. The hub signs a 108-byte record containing the Merkle root of the final sheets. See `/exam` and [close record format](docs/formats.md#close-record).
 7. Verify the upload at the board. The board logs every check. Witnesses co-sign log checkpoints and check consistency from their saved heads. See `/exam`, `/log`, and [log configuration and proofs](docs/formats.md#transparency-log).
@@ -75,7 +75,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - If both external trustees are unavailable, valid checkpoints pause. Witnesses can detect a rewrite relative to retained history. A checkpoint covers recorded events only. See [checkpoint format](docs/formats.md#transparency-log).
 - Boot checks cover what started. A runtime compromise can escape them. The file-check fallback trusts the terminal’s reported measurement and can be fooled by a terminal that controls its signing key. The terminal's verified-boot demo uses a software TPM. The AWS hub test used NitroTPM, but its instances are deleted and its key does not yet take part in unlocking. See [terminal OS limits](os/README.md#limits), [AWS run limits](docs/kms-release.md#what-this-does-not-show) and [file-check limits](os/README.md#file-check-fallback).
 - Setup sees every paper, key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each candidate key to its own exam PC and delete it from the setup machine.
-- The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
+- Both PINs encrypt the centre device key via Argon2id and AES-GCM. The hub slows repeated wrong attempts. Someone with a copy of the centre folder can still guess PINs offline.
 - The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
 - In the demo, holder pages and the release desk run on one laptop. In real use each holder runs their page on their own machine and the desk only receives approved shares. Holders approve again after a desk restart.
 - The exam page has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
@@ -88,7 +88,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 
 One laptop plays every role here, and no network is needed after `uv sync`. Run the commands from the repository root.
 
-**1. Exam board: prepare.** This makes five balanced papers, the keys, the release shares and one folder per centre. Note the two PINs printed for `C001`, because they are not stored.
+**1. Exam board: prepare.** This makes five balanced papers, the keys, the release shares and one folder per centre. Note the two PINs printed for `C001`, because they are not stored. Recreate exam folders made before PIN-based device key encryption was introduced.
 
 ```bash
 uv sync

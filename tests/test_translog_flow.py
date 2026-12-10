@@ -4,7 +4,6 @@ from hashlib import sha256
 from secrets import token_bytes
 
 import pytest
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from starlette.datastructures import State
@@ -20,6 +19,7 @@ from ghostpaper.release.shares import deal, encode_shares, publish_shares
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.sealing.terminals import approve_boot, approve_terminal
 from ghostpaper.terminal.client import answer
 from ghostpaper.terminal.exam import sign_sheet
@@ -68,8 +68,7 @@ def test_transparency_flow(tmp_path, monkeypatch, logging):
     quorum = trustees[: release.trustee_threshold] + time_services[: release.time_service_threshold]
     message = publish_shares(quorum, translog=log, **release_context)
     assert message == encode_shares(quorum, **release_context)
-    hasher = PasswordHasher()
-    hub = HubState(centre, device_key, board_key.public_key(), tuple(map(hasher.hash, PINS)))
+    hub = HubState(centre, seal_device_key(device_key, PINS, centre), board_key.public_key())
     with pytest.raises(ValueError, match="PIN verification failed"):
         unlock_with_code(
             package, manifest, encode_code(R, exam, slot), hub=hub, pins=WRONG_PINS, translog=log

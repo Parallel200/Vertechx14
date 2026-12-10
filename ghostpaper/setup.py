@@ -21,7 +21,6 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from urllib.parse import parse_qsl
 
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -42,6 +41,7 @@ from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.shares import deal
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key, load_board_key, save_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.sealing.terminals import approve_boot, approve_terminal
 from ghostpaper.sealing.tls import create_board_ca, issue_hub_certificate, save_pair
 from ghostpaper.terminal.exam import DIRECTORY
@@ -141,11 +141,13 @@ def build(
     _write(board / "share-hashes.json", share_hashes)
 
     pins = {label: make_pins() for label in labels}
-    hasher = PasswordHasher()
+
+    def prepare_device(number: int, label: str):
+        key = generate_device_key()
+        return key.public_key(), seal_device_key(key, pins[label], number)
+
     with ThreadPoolExecutor(4) as pool:
-        pin_hashes = dict(
-            zip(labels, pool.map(lambda pair: [hasher.hash(pin) for pin in pair], pins.values()), strict=True)
-        )
+        devices = list(pool.map(prepare_device, range(1, centres + 1), labels))
 
     registry = KeyRegistry()
     terminal_manifest = approve_terminal(DIRECTORY, board_key)
@@ -160,11 +162,11 @@ def build(
                 path.mkdir(parents=True)
             info.save(centre / "exam.json")
             save_key(centre / "board.pub", board_key.public_key())
-            _write(centre / "pins.json", pin_hashes[label])
             _write(centre / "terminal-manifest.json", terminal_manifest)
 
-            device_key, hub_key = generate_device_key(), Ed25519PrivateKey.generate()
-            save_key(centre / "device.key", device_key)
+            device_pub, sealed_device_key = devices[number - 1]
+            _write(centre / "device-key.json", sealed_device_key)
+            hub_key = Ed25519PrivateKey.generate()
             save_key(centre / "hub.key", hub_key)
             registry.add_hub(label, hub_key.public_key().public_bytes_raw())
             save_pair(centre / "tls", "hub", *issue_hub_certificate(ca_key, ca))
@@ -181,7 +183,7 @@ def build(
                 package, manifest = seal(
                     encode_paper(bank, paper["paper_id"], 1, paper["qids"]),
                     R=secrets[slot],
-                    device_pub=device_key.public_key(),
+                    device_pub=device_pub,
                     exam=exam,
                     slot=slot,
                     centre=number,

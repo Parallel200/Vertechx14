@@ -6,7 +6,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ghostpaper.attribution import LeakMatcher, attribute_leak
@@ -38,6 +37,7 @@ from ghostpaper.release.shares import combine, deal, encode_shares
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.terminal.exam import sign_sheet
 
 CENTRE, SLOT = 1, 1
@@ -89,8 +89,7 @@ def _release(
     )
     log.append("package_sealed", {"centre": centre_label(CENTRE), "package_hash": manifest["package_hash"]})
     pins = ("1379", "8264")
-    hasher = PasswordHasher()
-    hub = HubState(CENTRE, device_key, board_key.public_key(), (hasher.hash(pins[0]), hasher.hash(pins[1])))
+    hub = HubState(CENTRE, seal_device_key(device_key, pins, CENTRE), board_key.public_key())
     groups = [
         ("Trustees", trustees[: rules.trustee_threshold], rules.trustee_threshold),
         ("Time services", time_services[: rules.time_service_threshold], rules.time_service_threshold),

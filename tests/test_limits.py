@@ -1,7 +1,4 @@
-from dataclasses import replace
-
 import pytest
-from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from starlette.datastructures import State
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -15,6 +12,7 @@ from ghostpaper.release.shares import deal
 from ghostpaper.release.unlock import HubState, unlock_with_release
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 
 PINS, WRONG = ("1379", "8264"), ("1379", "0000")
 PROXY = "172.30.0.130"
@@ -47,12 +45,12 @@ def hub(tmp_path, clock):
         version=1,
         board_key=board_key,
     )
-    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
-    hashes = (hasher.hash(PINS[0]), hasher.hash(PINS[1]))
+
+    sealed_device_key = seal_device_key(device_key, PINS, 42)
 
     def start() -> HubState:
         attempts = PinAttempts(tmp_path / "pins.sqlite", AuditLog(tmp_path / "hub.jsonl"), clock)
-        return HubState(42, device_key, board_key.public_key(), hashes, attempts)
+        return HubState(42, sealed_device_key, board_key.public_key(), attempts)
 
     def open_paper(state: HubState, pins: tuple[str, ...]) -> bytes:
         return unlock_with_release(package, manifest, R, hub=state, pins=pins)
@@ -127,16 +125,11 @@ def test_attempts_are_logged_without_the_pins(hub, tmp_path):
         assert entry.keys() <= {"event", "time", "centre", "result", "failures", "retry_after_seconds"}
 
 
-def test_both_pins_are_checked_whichever_is_wrong(hub, monkeypatch):
+@pytest.mark.parametrize("pins", [("0000", PINS[1]), (PINS[0], "0000")])
+def test_both_pins_are_required(hub, pins):
     start, open_paper = hub
-    checked = []
-    verify = PasswordHasher.verify
-    monkeypatch.setattr(
-        PasswordHasher, "verify", lambda self, *args: checked.append(args[1]) or verify(self, *args)
-    )
     with pytest.raises(ValueError, match="PIN verification failed"):
-        open_paper(replace(start(), pin_attempts=None), ("0000", "1111"))
-    assert checked == ["0000", "1111"]
+        open_paper(start(), pins)
 
 
 @pytest.fixture

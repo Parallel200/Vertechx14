@@ -2,8 +2,6 @@
 
 import os
 
-from argon2 import PasswordHasher
-
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
 from ghostpaper.release.code import code_to_words, encode_code, words_to_code
@@ -11,6 +9,7 @@ from ghostpaper.release.shares import combine, deal, encode_shares, publish_shar
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 
 
 def main() -> None:
@@ -36,8 +35,7 @@ def main() -> None:
         translog=translog,
     )
     pins = ("1379", "8264")
-    hasher = PasswordHasher()
-    hub = HubState(1, device_key, board_key.public_key(), (hasher.hash(pins[0]), hasher.hash(pins[1])))
+    hub = HubState(1, seal_device_key(device_key, pins, 1), board_key.public_key())
 
     quorum = trustees[:trustee_count] + time_services[:time_count]
     published = publish_shares(quorum, exam=exam, slot=slot, profile=profile, translog=translog)

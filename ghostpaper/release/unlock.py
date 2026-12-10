@@ -3,8 +3,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
@@ -14,36 +12,30 @@ from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.code import decode_code
 from ghostpaper.release.shares import combine, decode_shares, exam_tag
 from ghostpaper.sealing.package import Manifest, Package, check_release_secret, open_package
+from ghostpaper.sealing.pinwrap import WrongPins, open_device_key
 
 
 @dataclass(frozen=True)
 class HubState:
     centre: int
-    device_priv: X25519PrivateKey
+    sealed_device_key: dict
     board_pub: Ed25519PublicKey
-    pin_hashes: tuple[str, str]
     pin_attempts: PinAttempts | None = None  # limits wrong PINs; a deployed hub must set it
 
 
-def _pin_matches(pin_hash: str, pin: str) -> bool:
-    try:
-        return PasswordHasher().verify(pin_hash, pin)
-    except (InvalidHashError, VerificationError):
-        return False
-
-
-def _verify_pins(hub: HubState, pins: tuple[str, ...]) -> None:
-    if len(hub.pin_hashes) != 2 or len(pins) != 2:
+def _verify_pins(hub: HubState, pins: tuple[str, ...]) -> X25519PrivateKey:
+    if len(pins) != 2:
         raise ValueError("two PINs are required")
     failures = hub.pin_attempts.begin(hub.centre) if hub.pin_attempts else 0
-    # Always check both, so the response time does not tell which PIN was wrong.
-    matches = [_pin_matches(pin_hash, pin) for pin_hash, pin in zip(hub.pin_hashes, pins, strict=True)]
-    if not all(matches):
+    try:
+        key = open_device_key(hub.sealed_device_key, pins, hub.centre)
+    except WrongPins as exc:
         if hub.pin_attempts:
             hub.pin_attempts.failed(hub.centre, failures)
-        raise ValueError("PIN verification failed")
+        raise ValueError("PIN verification failed") from exc
     if hub.pin_attempts:
         hub.pin_attempts.succeeded(hub.centre)
+    return key
 
 
 def unlock(
@@ -95,13 +87,13 @@ def unlock_with_release(
     if translog is not None:
         context = {"exam": manifest["exam"], "slot": manifest["slot"], "centre": hub.centre}
         translog.append("r_accepted", {**context, "release_hash": manifest["release_hash"]})
-    _verify_pins(hub, pins)
+    device_key = _verify_pins(hub, pins)
     paper = open_package(
         package,
         manifest,
         manifest["signature"],
         R=R,
-        device_priv=hub.device_priv,
+        device_priv=device_key,
         board_pub=hub.board_pub,
         my_centre=hub.centre,
     )
