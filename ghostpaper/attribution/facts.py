@@ -86,9 +86,19 @@ def parse_facts(text: str) -> list[Fact]:
     return [_fact(match) for match in _NUMBER_WITH_UNIT.finditer(_clean(text))]
 
 
+def _is_unit(marker: re.Match[str], previous: str) -> bool:
+    """Tell "8 A." (amperes) and "8 C." (coulombs) from option markers such as "B) 13 C) 14"."""
+    letter = marker[0][0].upper()
+    follows_number = re.search(r"\d\s*$", marker.string[: marker.start()])
+    return letter in "AC" and bool(follows_number) and not (letter == "C" and previous == "B")
+
+
 def _split_options(text: str) -> tuple[str, list[str]]:
+    markers: list[re.Match[str]] = []
+    for marker in _OPTION_MARKER.finditer(text):
+        if not _is_unit(marker, markers[-1][0].strip("( ")[0].upper() if markers else ""):
+            markers.append(marker)
     # A leading (a) may number the question itself.
-    markers = list(_OPTION_MARKER.finditer(text))
     if markers and markers[0].start() == 0:
         markers = markers[1:]
     if not markers:
