@@ -1,0 +1,4 @@
+enable ghostpaper-terminal.service
+enable systemd-networkd.service
+enable systemd-networkd-wait-online.service
+disable *

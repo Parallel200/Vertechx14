@@ -1,0 +1,7 @@
+# The hub is on the local link. There is no gateway and no DNS server.
+[Match]
+Type=ether
+
+[Network]
+Address=10.0.2.15/24
+LinkLocalAddressing=no

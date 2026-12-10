@@ -25,6 +25,7 @@ runs/
 # OS images
 os/mkosi.output/
 os/mkosi.cache/
+os/mkosi.crt
 *.raw
 *.qcow2
 
