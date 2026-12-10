@@ -1,50 +1,27 @@
 import json
 from hashlib import sha256
 from pathlib import Path
-from struct import pack
 
 import pytest
-from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import load_der_public_key
 from fastapi.testclient import TestClient
+from tpm_quotes import APPROVED, MODIFIED, NONCE, TPM_KEY, make_quote, sign
 
 from ghostpaper.bank import make_bank
 from ghostpaper.exam_paper import encode_paper
 from ghostpaper.hub.app import app
 from ghostpaper.hub.exam import ExamSession
-from ghostpaper.hub.quotes import ATTEST_QUOTE, MAGIC, PCR_SELECTION, SHA256, verify_quote
+from ghostpaper.hub.quotes import verify_quote
 from ghostpaper.hub.terminals import BootGate
 from ghostpaper.sealing.keys import generate_board_key
 from ghostpaper.sealing.terminals import approve_boot
 from ghostpaper.terminal.exam import create_app
 from ghostpaper.terminal.tpm import quoted_data
 
-BOARD_KEY, TPM_KEY = generate_board_key(), ec.generate_private_key(ec.SECP256R1())
-APPROVED, MODIFIED = sha256(b"approved boot").digest(), sha256(b"modified boot").digest()
-NONCE = bytes(range(32))
+BOARD_KEY = generate_board_key()
 SHEET_KEY = Ed25519PrivateKey.generate()
-
-
-def sized(data):
-    return pack(">H", len(data)) + data
-
-
-def make_quote(nonce=NONCE, digest=APPROVED, *, magic=MAGIC, kind=ATTEST_QUOTE, selection=PCR_SELECTION):
-    pcrs = pack(">IHB", 1, SHA256, len(selection)) + selection
-    return (
-        pack(">IH", magic, kind)
-        + sized(b"\x00\x0b" + bytes(32))
-        + sized(nonce)
-        + bytes(25)
-        + pcrs
-        + sized(digest)
-    )
-
-
-def sign(quote, key=TPM_KEY):
-    return key.sign(quote, ec.ECDSA(hashes.SHA256()))
 
 
 def verify(quote, key=TPM_KEY):

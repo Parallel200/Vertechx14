@@ -3,16 +3,20 @@
 from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from hmac import compare_digest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from ghostpaper.board.accepted import AcceptedRecords
+from ghostpaper.boot import BootConfig
+from ghostpaper.hub.quotes import verify_quote
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
 from ghostpaper.integrity.merkle import merkle_root
 from ghostpaper.integrity.sheets import CandidateError, decode_sheet, verify_sheet_signature
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.release.shares import exam_tag
+from ghostpaper.terminal.tpm import quoted_data
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,28 @@ def centre_label(centre: int) -> str:
     return f"C{centre:03d}"
 
 
+def _boot_signing_key(candidate: str, evidence: object, boot: BootConfig | None) -> Ed25519PublicKey:
+    if evidence is None:
+        raise ValueError("boot evidence missing")
+    if boot is None or candidate not in boot.terminals:
+        raise ValueError("boot quote does not verify: no TPM key registered for this seat")
+    terminal = boot.terminals[candidate]
+    try:
+        if not isinstance(evidence, dict) or evidence.get("terminal_id") != terminal.identity:
+            raise ValueError("wrong terminal ID")
+        nonce, signing_key, quote, signature = (
+            bytes.fromhex(evidence[field]) for field in ("nonce", "signing_key", "quote", "signature")
+        )
+        if len(nonce) != 32 or len(signing_key) != 32:
+            raise ValueError("wrong nonce or signing key size")
+        digest = verify_quote(terminal.key, quoted_data(nonce, signing_key), quote, signature)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError("boot quote does not verify") from exc
+    if not compare_digest(digest, boot.digest):
+        raise ValueError("terminal did not boot the approved image")
+    return Ed25519PublicKey.from_public_bytes(signing_key)
+
+
 def _check_upload(
     data: bytes,
     record: CloseRecord,
@@ -66,6 +92,7 @@ def _check_upload(
     slots: Collection[int],
     *,
     terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
+    boot: BootConfig | None = None,
 ) -> None:
     if record.centre == 0:
         raise ValueError("close record centre number must be in 1..65535")
@@ -78,7 +105,7 @@ def _check_upload(
         raise ValueError("close record exam does not match")
     if record.slot not in slots:
         raise ValueError("close record slot does not match")
-    if not terminal_keys:
+    if not terminal_keys and boot is None:
         raise ValueError("no terminal keys are registered, so answer signatures cannot be checked")
     if not isinstance(entries, list):
         raise ValueError("sheets must be a list")
@@ -90,10 +117,15 @@ def _check_upload(
             raise ValueError("duplicate candidate_id in uploaded sheets")
         if sheet["centre"] != record.centre:
             raise ValueError("uploaded sheet centre does not match the close record")
-        terminal_key = terminal_keys.get(candidate_id)
-        if terminal_key is None:
-            raise CandidateError("unknown candidate", f"unknown candidate {candidate_id}")
-        verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
+        if "boot" in entry or (boot is not None and candidate_id in boot.terminals):
+            # A seat registered for verified boot must prove it; its file-check key is not enough.
+            terminal_key = _boot_signing_key(candidate_id, entry.get("boot"), boot)
+            verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
+        else:
+            terminal_key = (terminal_keys or {}).get(candidate_id)
+            if terminal_key is None:
+                raise CandidateError("unknown candidate", f"unknown candidate {candidate_id}")
+            verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
         sheets[candidate_id] = sheet_bytes
     if len(sheets) != record.count:
         raise ValueError("uploaded sheet count does not match the close record")
@@ -111,13 +143,14 @@ def verify_upload(
     slots: Collection[int],
     audit: AuditLog | None,
     terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
+    boot: BootConfig | None = None,
     accepted: AcceptedRecords | None = None,
     translog: TransparencyLog | None = None,
 ) -> UploadResult:
     parsed = public_reason = None
     try:
         parsed = parse_record(record)
-        _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys)
+        _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys, boot=boot)
         if accepted is not None:
             accepted.keep(parsed, record)
     except ValueError as exc:

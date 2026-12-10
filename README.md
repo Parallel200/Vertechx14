@@ -54,7 +54,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 | Early release | Insiders with some release shares | Reconstruction needs 3 of 5 trustee shares and 2 of 3 time-service shares. Time-service holders must enforce the release schedule. | [Profile](profiles/vertechx14.toml#L29), [release tests](tests/test_release.py), `/release` |
 | Board or insider collusion on checkpoints | Board acting alone or with internal trustees | Checkpoints require the board signature and at least 3 trustee co-signatures, including at least 1 external trustee. The roster has 3 internal and 2 external trustees. | [Checkpoint format](docs/formats.md#transparency-log), `/log` |
 | Answers changed after close | Someone who edits the upload | Board verifies the hub signature and recomputes the sheet root. It also verifies every terminal signature and rejects uploads when no terminal keys are registered. | [Upload format](docs/formats.md#answer-upload), `/exam` |
-| Swapped or rogue terminal | Someone replacing terminal hardware or software | Verified-boot mode checks a fresh TPM quote against the registered key and approved measurement, binding the sheet signing key. The terminal authenticates the hub over TLS using the board CA. | [Boot tests](tests/test_boot_check.py), [TLS tests](tests/test_tls.py) |
+| Swapped or rogue terminal | Someone replacing terminal hardware or software | Verified-boot mode checks a fresh TPM quote against the registered key and approved measurement, binding the sheet signing key. The board re-checks the quote when it receives the sheet. The terminal authenticates the hub over TLS using the board CA. | [Boot tests](tests/test_boot_check.py), [TLS tests](tests/test_tls.py) |
 | Modified hub software (AWS only) | Someone who changes the hub image | AWS KMS releases the hub's device key only to a machine that booted the approved image. In the recorded run it refused the same image with one line added. The unlock step does not use this key yet. | [Recorded run](docs/kms-release.md) |
 | Rewritten history or deleted log entries | Log operator | Witnesses retain checkpoint state and require a consistency proof before signing a successor. Auditors can compare against a saved authenticated head. | [Witness tests](tests/test_translog.py) |
 | Fake leak used to frame a centre | Someone submitting fabricated or misleading evidence | Attribution can abstain. The claim check verifies the assignment proof and reports “fits committed paper X” on a fit. A fit gives a lead about the paper. | [Attribution notes](docs/attribution.md), [claim checks](tests/test_confidence.py#L185) |
@@ -105,6 +105,8 @@ uv run python -m ghostpaper.release.desk exam   # release desk: http://127.0.0.1
 ```bash
 uv run python -m ghostpaper.hub --centre exam/centres/C001
 ```
+
+For a locked exam PC, build the image with the exam’s `board/tls/board-ca.pem` in `os/tls/`. Before starting the board or hubs, enroll the TPM keys and approve the reference boot with `uv run python -m ghostpaper.setup boot exam --pcr-digest HEX --tpm-keys DIR`. Start the hub with `--check boot` and use the image for step 6. The file check is still the default. [Terminal OS build instructions](os/README.md)
 
 **4. Trustees and time services: release.** On the release desk, release the main paper for three trustees and two time services. The desk then shows the release message and the 17 words. With one holder fewer it shows neither.
 

@@ -212,8 +212,8 @@ they apply, and never a PIN.
 
 ## Answer upload
 
-The hub exports the close record and all sheets in leaf order. Binary fields
-are base64.
+The hub exports the close record and all sheets in leaf order. The close record,
+sheet and sheet signature are base64.
 
 ```json
 {"close_record":"...","sheets":[{"candidate_id":"C042-001","sheet":"...","signature":"..."}]}
@@ -222,10 +222,28 @@ are base64.
 The board's `POST /uploads` accepts this object. The board decodes the record,
 looks up the hub key registered to its centre, verifies the signature, and
 checks the exam tag and slot. It then validates the sheets, checks candidate
-IDs for duplicates, and checks the centre. It
-verifies each signature over the exact decoded sheet bytes using the
-candidate's registered key, and rejects every upload when no terminal keys are
-registered. It then checks the count and compares the
+IDs for duplicates, and checks the centre. It verifies each signature over the
+exact decoded sheet bytes. A file-checked sheet uses the candidate's registered
+Ed25519 key. A boot-checked sheet carries a `boot` object in its entry.
+
+```json
+{"terminal_id":"...","nonce":"...","quote":"...","signature":"...","signing_key":"..."}
+```
+
+All five values are hex. The terminal ID is the first 16 hex digits of the
+SHA-256 hash of the TPM key's DER bytes. The nonce and Ed25519 public signing
+key are 32 bytes each. The quote is the raw TPM `TPMS_ATTEST` value and its
+signature is DER ECDSA. The board uses the TPM key registered for the candidate
+to verify the quote. It checks that the quote binds the nonce and signing key
+to the approved PCR digest on that PC, then verifies the sheet signature with
+that signing key. The hub checks nonce freshness when the terminal fetches the
+paper. The board has no challenge state and cannot check freshness. The hub
+keeps the proof for the key that signed the stored sheet, even if the PC boots
+again. File-checked and boot-checked sheets may share an upload, and each must
+pass its own check. A seat with a registered TPM key must carry boot evidence: its file-check key
+alone is not accepted.
+
+The board then checks the count and compares the
 recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 `count` and `root`, with status 200 for accepted uploads and 422 for validation failures.
 The first accepted close record wins for each exam, slot and centre.
@@ -246,7 +264,7 @@ Ed25519 public keys.
 
 Hub labels use `C` followed by the centre number (1–65535), padded to at
 least three digits. Terminal keys use candidate IDs. With an empty `terminals`
-map, the board rejects every upload.
+map and without boot configuration, the board rejects every upload.
 
 ```sh
 python -m ghostpaper.board.keys --registry PATH hub CENTRE_LABEL KEYFILE
@@ -385,6 +403,22 @@ exam/centres/C042/            exam.json board.pub device.key hub.key pins.json t
 | `contingency/` | The centre's reserve paper, slot 2. It needs its own release |
 | `contingency.json` | Reserve paper id to the centres that hold it. Several centres share one |
 | `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
+
+To add verified boot, run `python -m ghostpaper.setup boot exam --pcr-digest HEX --tpm-keys DIR`
+before distributing the folders. Use the 32-byte PCR digest from a trusted reference boot and name each
+registered TPM public key `<candidate_id>.der`. Each TPM key belongs to one seat. Setup rejects duplicate
+keys and unknown seats.
+
+| Optional file | Content |
+|---|---|
+| `board/boot/approval.json` | Board-signed `BootApproval` with the approved `pcr_digest` and its Ed25519 `signature`, both hex |
+| `board/boot/tpm/<candidate_id>.der` | Seat's P-256 TPM attestation key in DER SubjectPublicKeyInfo form, as exported by `terminal.tpm.load_key` |
+| `centres/<centre>/boot/` | Copy of the approval and only that centre's registered TPM keys |
+
+Run the hub with `--check boot` to use these registrations. The image addresses the challenge and paper
+requests by TPM ID, and the hub looks up the seat using its registered DER key. The returned paper gives
+the image the candidate ID it uses to sign and submit the sheet. Without `--check boot`, the hub uses
+the file check and the terminal sends the candidate ID from the start.
 
 The hub adds `answers.sqlite`, its own `translog.jsonl`, `pin-attempts.sqlite` and its private `audit.jsonl` to
 its centre folder. See [PIN attempts](#pin-attempts).

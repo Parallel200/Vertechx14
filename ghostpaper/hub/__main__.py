@@ -52,6 +52,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", nargs="?", choices=STEPS, help="send this step to the running hub")
     parser.add_argument("--centre", type=Path, help="the centre's folder; runs the hub")
+    parser.add_argument("--check", choices=("files", "boot"), default="files", help="terminal check")
     parser.add_argument("--host", default="127.0.0.1", help="address for the terminals, or 0.0.0.0")
     parser.add_argument("--port", type=int, default=8001, help="TLS port for the terminals")
     parser.add_argument("--operator-port", type=int, default=8003)
@@ -64,7 +65,7 @@ def main() -> int:
 
     os.umask(0o077)  # the answers are private to the person running the hub
     try:
-        centre = Centre(args.centre, hub_app, board=args.board)
+        centre = Centre(args.centre, hub_app, board=args.board, check=args.check)
     except (OSError, ValueError, KeyError) as exc:
         print(f"Cannot use {args.centre}: {exc}", file=sys.stderr)
         return 1
