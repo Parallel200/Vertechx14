@@ -78,6 +78,8 @@ def _check_upload(
         raise ValueError("close record exam does not match")
     if record.slot not in slots:
         raise ValueError("close record slot does not match")
+    if not terminal_keys:
+        raise ValueError("no terminal keys are registered, so answer signatures cannot be checked")
     if not isinstance(entries, list):
         raise ValueError("sheets must be a list")
     sheets = {}
@@ -88,11 +90,10 @@ def _check_upload(
             raise ValueError("duplicate candidate_id in uploaded sheets")
         if sheet["centre"] != record.centre:
             raise ValueError("uploaded sheet centre does not match the close record")
-        if terminal_keys is not None:
-            terminal_key = terminal_keys.get(candidate_id)
-            if terminal_key is None:
-                raise CandidateError("unknown candidate", f"unknown candidate {candidate_id}")
-            verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
+        terminal_key = terminal_keys.get(candidate_id)
+        if terminal_key is None:
+            raise CandidateError("unknown candidate", f"unknown candidate {candidate_id}")
+        verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
         sheets[candidate_id] = sheet_bytes
     if len(sheets) != record.count:
         raise ValueError("uploaded sheet count does not match the close record")

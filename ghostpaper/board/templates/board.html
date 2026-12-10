@@ -1,0 +1,77 @@
+{% from "macros.html" import status, hex_value %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board · Ghost Paper</title>
+  <link rel="stylesheet" href="/static/demo.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · board</strong>
+    <nav aria-label="Sections"><a href="/#leak">Leak</a><a href="/#uploads">Uploads</a><a href="/#log">Log</a></nav></div></header>
+  <main class="wrap">
+    <h1>Exam {{ info.exam }}</h1>
+    <section id="leak">
+      <h2>Trace a leak</h2>
+      <form method="post" action="/leak#leak">
+        <p><label for="leak-text">Paste the leaked questions, in any order</label></p>
+        <p><textarea id="leak-text" name="leak" rows="7" cols="100" required>{{ leak }}</textarea></p>
+        <button>Find the paper</button>
+      </form>
+      {% if trace %}
+      <div role="status">
+        <p>{{ status(trace.found, trace.wording, trace.wording) }}</p>
+        {% for match in trace.papers %}
+        {% if match.reserve %}
+        <p>{{ match.paper }} is a reserve paper held by {{ match.centres|length }} centre{{ '' if match.centres|length == 1 else 's' }}: {{ match.centres|join(', ') }}</p>
+        {% elif match.centres %}
+        <p><strong>{{ match.paper }} was assigned to centre {{ match.centres|join(', ') }}</strong> ·
+          {{ status(match.committed, 'matches the commitment made before the exam', 'does not match the commitment') }}</p>
+        {% else %}
+        <p>{{ match.paper }} was not assigned to a centre.</p>
+        {% endif %}
+        {% endfor %}
+        {% if trace.found %}<p>This shows which paper leaked. It does not prove who leaked it.</p>{% endif %}
+      </div>
+      {% endif %}
+    </section>
+    <section id="uploads">
+      <h2>Answer uploads</h2>
+      <p>{{ accepted }} accepted · {{ rejected }} rejected</p>
+      {% if checks %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>Time (UTC)</th><th>Centre</th><th>Sheets</th><th>Result</th></tr></thead>
+        <tbody>
+          {% for check in checks %}
+          <tr>
+            <td>{{ check.time[:19]|replace('T', ' ') }}</td>
+            <td>{{ check.centre_id or 'unknown' }}</td>
+            <td>{{ check.count if check.count is not none else '–' }}</td>
+            <td>{{ status(check.accepted, 'accepted', 'rejected') }}{% if not check.accepted %}: {{ check.reason }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% endif %}
+    </section>
+    <section id="log">
+      <h2>Transparency log</h2>
+      <p>{{ log_size }} entries · root {{ hex_value(log_root) }}</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>No.</th><th>Time (UTC)</th><th>Event</th><th>Centre</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td>{{ event.seq }}</td>
+            <td>{{ event.time[:19]|replace('T', ' ') }}</td>
+            <td>{{ event.type|replace('_', ' ') }}</td>
+            <td>{{ event.data.centre if event.data.centre is defined and event.data.centre is not none else '' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+  </main>
+</body>
+</html>

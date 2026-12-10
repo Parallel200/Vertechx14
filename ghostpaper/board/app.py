@@ -27,14 +27,12 @@ app = FastAPI(title="Ghost Paper board")
 registry_path = Path(os.environ.get("GHOSTPAPER_KEYS", "data/keys.json"))
 registry = KeyRegistry.load(registry_path) if registry_path.exists() else KeyRegistry()
 app.state.hub_keys = registry.hubs
-app.state.terminal_keys = registry.terminals or None
-app.state.slots = {1}  # exam slots whose uploads are accepted
+app.state.terminal_keys = registry.terminals
+app.state.slots = {1, 2}  # main and contingency papers
 app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.jsonl"))
 app.state.accepted = AcceptedRecords(os.environ.get("GHOSTPAPER_ACCEPTED_RECORDS", "data/accepted.sqlite"))
 app.state.upload_limiter = UploadLimiter()
-
-translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
-app.state.translog = TransparencyLog(translog_path) if translog_path else None
+app.state.translog = TransparencyLog(os.environ.get("GHOSTPAPER_TRANSLOG", "data/translog.jsonl"))
 
 
 @app.get("/health")
