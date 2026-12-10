@@ -31,7 +31,7 @@ def numbers(text: str) -> tuple[str, ...]:
     return tuple(sorted(_NUMBER.findall(text)))
 
 
-def split_leak(text: str) -> list[str]:
+def split_leak(text: str, *, keep_options: bool = False) -> list[str]:
     """Split plain lines or numbered items, dropping multiple-choice option lines."""
     questions: list[str] = []
     numbered = False
@@ -41,6 +41,8 @@ def split_leak(text: str) -> list[str]:
             continue
         folded = unicodedata.normalize("NFKC", line)
         if _OPTION.match(folded):
+            if keep_options and questions:
+                questions[-1] += " " + line
             continue
         if _NUMBERING.match(folded):
             numbered = True
