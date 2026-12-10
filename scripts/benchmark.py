@@ -145,6 +145,7 @@ def benchmark_seal(required: int = REQUIRED, national: int = NATIONAL, stretch: 
     """Assemble, encrypt, sign and serialise one package per centre.
 
     Packages are JSON with hex ciphertext, so each is about twice the size of its paper.
+    The 1 MB scan is random filler. Hub device keys already exist when the timer starts.
     """
     shared = Exam()
     keys = [generate_device_key().private_bytes_raw() for _ in range(max(required, national, stretch))]
