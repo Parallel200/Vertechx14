@@ -11,6 +11,7 @@ from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
 from ghostpaper.integrity.merkle import merkle_root
 from ghostpaper.integrity.sheets import decode_sheet, verify_sheet_signature
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.release.shares import exam_tag
 
 
@@ -27,6 +28,23 @@ def audit_upload(audit: AuditLog | None, result: UploadResult, record: bytes | N
     if audit is not None:
         digest = sha256(record).hexdigest() if isinstance(record, bytes) else None
         audit.append("upload_check", **asdict(result), record_sha256=digest)
+
+
+def log_upload(
+    audit: AuditLog | None, translog: TransparencyLog | None, result: UploadResult, record: bytes | None
+) -> None:
+    audit_upload(audit, result, record)
+    if translog is not None:
+        translog.append(
+            "upload_accepted" if result.accepted else "upload_rejected",
+            {
+                "centre": result.centre_id,
+                "count": result.count,
+                "root": result.root,
+                "record_sha256": sha256(record).hexdigest() if isinstance(record, bytes) else None,
+                "reason": result.reason,
+            },
+        )
 
 
 def centre_label(centre: int) -> str:
@@ -87,6 +105,7 @@ def verify_upload(
     audit: AuditLog | None,
     terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
     accepted: AcceptedRecords | None = None,
+    translog: TransparencyLog | None = None,
 ) -> UploadResult:
     parsed = None
     try:
@@ -103,5 +122,5 @@ def verify_upload(
         result = UploadResult(passed, reason)
     else:
         result = UploadResult(passed, reason, centre_label(parsed.centre), parsed.count, parsed.root.hex())
-    audit_upload(audit, result, record)
+    log_upload(audit, translog, result, record)
     return result
