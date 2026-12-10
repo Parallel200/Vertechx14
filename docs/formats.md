@@ -200,6 +200,16 @@ To check an upload against the record:
 Each sheet's own signature verifies with the candidate's registered terminal
 key.
 
+## PIN attempts
+
+A hub counts wrong PIN attempts in a local database, so a restart does not
+reset them. The third wrong attempt in a row starts a wait of 5 seconds, which
+doubles up to 60 seconds. Attempts made during the wait are refused without
+checking the PINs and do not extend it. Correct PINs reset the count. The hub's
+private log gets one `pin_attempt` event per attempt with `centre`, `result`
+(`accepted`, `wrong` or `refused`), `failures` and `retry_after_seconds` where
+they apply, and never a PIN.
+
 ## Answer upload
 
 The hub exports the close record and all sheets in leaf order. Binary fields
@@ -220,6 +230,8 @@ recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 The first accepted close record wins for each exam, slot and centre.
 An identical close record may be uploaded again with its matching sheets.
 Uploads larger than 8 MiB receive status 413.
+After 20 rejected uploads in a minute, a client receives status 429 with a
+`Retry-After` header until the minute ends. Accepted uploads are not counted.
 
 ## Key registry
 
@@ -372,3 +384,24 @@ exam/centres/C042/            exam.json board.pub device.key hub.key pins.json t
 | `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
 
 The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.
+
+## Release desk
+
+```sh
+python -m ghostpaper.release.desk exam/
+```
+
+The page runs on `127.0.0.1:8070`. Each holder presses **Release my share**. The time services refuse before
+`starts_at`. When three trustees and two time services have released, the page shows the 92-byte message in hex
+and the 17 words, and `shares_published` goes into `exam/board/translog.jsonl`. A reserve paper needs a new
+set of approvals for a named centre and is logged as `contingency_release`.
+
+`exam/release.json` keeps the holder names and release times, so the desk can restart. It holds no shares.
+
+Limits:
+
+- The desk has no accounts, and one computer holds every share. It shows the approval steps for one exam. In a
+  real exam, each holder would keep their share on their own computer.
+- The start time comes from this computer's clock.
+- All reserve packages share one release secret. A reserve release also fits the other centres' reserve
+  packages, which still need their own device key and PINs.

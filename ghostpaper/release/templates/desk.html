@@ -1,0 +1,63 @@
+{% from "macros.html" import status %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Release desk · Ghost Paper</title>
+  <link rel="stylesheet" href="/static/demo.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · release desk</strong></div></header>
+  <main class="wrap">
+    <h1>Release exam {{ info.exam }}</h1>
+    <p>Starts {{ info.starts_at.strftime('%d %b %Y %H:%M %Z') }} · {{ status(started, 'start time reached', 'time services refuse until then') }}</p>
+    {% if error %}<p class="selected" role="alert">{{ error }}</p>{% endif %}
+    {% for key, approved, published in releases %}
+    <section id="{{ key }}">
+      <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
+      {% if published %}
+      <p>{{ status(true, 'Released', '') }} · send either form to the centres</p>
+      <h3>Message · {{ published.size }} bytes</h3>
+      <p><code class="message">{{ published.message }}</code></p>
+      <h3>Or read out {{ published.words|length }} words</h3>
+      <p class="words">{{ published.words|join(' ') }}</p>
+      {% endif %}
+      <div class="grid">
+        {% for title, needed, holders in groups %}
+        {% set count = holders|selectattr('name', 'in', approved)|list|length %}
+        <div>
+          <h3>{{ title }}</h3>
+          <p>{% if count >= needed %}{{ status(true, 'threshold met', '') }}{% else %}waiting{% endif %} · {{ count }} of {{ needed }} required</p>
+          <table>
+            {% for holder in holders %}
+            <tr>
+              <th scope="row">{{ holder.name }}</th>
+              <td>
+                {% if holder.name in approved %}released {{ approved[holder.name][11:19] }}
+                {% elif not published %}
+                <form method="post" action="/release">
+                  <input type="hidden" name="release" value="{{ key }}">
+                  <button name="holder" value="{{ holder.name }}">Release my share</button>
+                </form>
+                {% else %}not needed{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+    <section>
+      <h2>A centre missed the start?</h2>
+      <p>Ask the holders to approve its reserve paper. This needs a full new set of approvals.</p>
+      <form method="post" action="/contingency">
+        <label>Centre <input name="centre" placeholder="C042" size="6" required></label>
+        <button>Open a reserve release</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
