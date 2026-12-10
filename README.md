@@ -76,7 +76,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
 - The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
 - The exam screen has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
-- The web demo builds its own scenario by default. Feeding the network-off run into those pages via `scenario.json` is pending #10 snapshot integration. See [demo inputs](docs/demo.md#point-the-demo-at-a-run-directory) and [the runner](scripts/e2e.py#L288).
+- The web demo builds its own scenario by default. It does not show data from a real exam run; the board page does. See [demo inputs](docs/demo.md#point-the-demo-at-a-run-directory) and [the runner](scripts/e2e.py#L290).
 
 ## Run it
 
