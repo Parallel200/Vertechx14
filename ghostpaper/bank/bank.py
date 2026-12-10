@@ -11,15 +11,32 @@ from pathlib import Path
 from ghostpaper.profile import Profile, load_profile
 
 TOPICS = [
-    "Physics", "Chemistry", "Biology", "Mathematics", "History",
-    "Geography", "Polity", "Economics", "English", "Reasoning",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Mathematics",
+    "History",
+    "Geography",
+    "Polity",
+    "Economics",
+    "English",
+    "Reasoning",
 ]
 
-_SUBJECTS = ["a block", "a sample", "a circuit", "a population", "a solution",
-             "a train", "a field", "a reaction", "a cell", "a market"]
+_SUBJECTS = [
+    "a block",
+    "a sample",
+    "a circuit",
+    "a population",
+    "a solution",
+    "a train",
+    "a field",
+    "a reaction",
+    "a cell",
+    "a market",
+]
 _ASKS = ["Find the value of", "Calculate", "Determine", "Estimate", "Compute"]
-_QUANTS = ["speed", "mass", "current", "rate", "volume", "area", "growth",
-           "pressure", "yield", "cost"]
+_QUANTS = ["speed", "mass", "current", "rate", "volume", "area", "growth", "pressure", "yield", "cost"]
 _UNITS = ["m/s", "kg", "A", "mol/L", "m^3", "m^2", "%", "Pa", "g", "Rs"]
 
 
@@ -103,17 +120,19 @@ def make_bank(seed: int = 0, profile: Profile | None = None) -> Bank:
                 opts[1] += 1
             rng.shuffle(opts)
             a, b, c, d = (f"{option} {unit}" for option in opts)
-            questions.append(Question(
-                qid=f"T{topic:02d}-Q{k:04d}",
-                topic=topic,
-                setter=setter,
-                b=round(rng.gauss(0.0, 1.0), 4),
-                text=text,
-                options=(a, b, c, d),
-                answer=opts.index(correct),
-                facts=(f"{n1} {unit}", f"{n2} {unit}"),
-                reserve=k in reserve_slots,
-            ))
+            questions.append(
+                Question(
+                    qid=f"T{topic:02d}-Q{k:04d}",
+                    topic=topic,
+                    setter=setter,
+                    b=round(rng.gauss(0.0, 1.0), 4),
+                    text=text,
+                    options=(a, b, c, d),
+                    answer=opts.index(correct),
+                    facts=(f"{n1} {unit}", f"{n2} {unit}"),
+                    reserve=k in reserve_slots,
+                )
+            )
     return Bank(questions)
 
 
