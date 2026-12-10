@@ -8,34 +8,49 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import load_der_public_key
 from demo_terminal_check import start_hub
 
+from ghostpaper.bank import make_bank
+from ghostpaper.exam_paper import encode_paper
 from ghostpaper.hub.app import app
+from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.quotes import verify_quote
 from ghostpaper.hub.terminals import BootGate, ChallengeGate
+from ghostpaper.integrity.close_record import verify_record
+from ghostpaper.profile import load_profile
 from ghostpaper.sealing.keys import generate_board_key
 from ghostpaper.sealing.terminals import approve_boot
-from ghostpaper.terminal.tpm import load_key, terminal_id
+from ghostpaper.terminal.tpm import load_key, quoted_data, terminal_id
 
 IMAGES = Path(__file__).resolve().parent.parent / "os" / "mkosi.output"
 APPROVED = IMAGES / "ghostpaper-terminal.raw"
 MODIFIED = IMAGES / "ghostpaper-terminal-modified.raw"
 FIRMWARE = Path("/usr/share/edk2/ovmf")
 BOOT_SECONDS = 180
+SLOT, CENTRE = 1, 42
 
 
-class ReferenceGate(ChallengeGate):
+class ReferenceGate(BootGate):
     """Record the boot measurements of the first, trusted boot. Never serves a paper."""
 
     digest = b""
 
-    def check(self, terminal_id: str, nonce: bytes, measurement: bytes, signature: bytes) -> None:
-        self.digest = verify_quote(self.use_challenge(terminal_id, nonce), nonce, measurement, signature)
+    def __init__(self, terminals: Mapping[str, EllipticCurvePublicKey]) -> None:
+        ChallengeGate.__init__(self, terminals)  # there is no approved boot yet
+
+    def check(
+        self, terminal_id: str, nonce: bytes, measurement: bytes, signature: bytes, signing_key: bytes
+    ) -> None:
+        key = self.use_challenge(terminal_id, nonce)
+        self.digest = verify_quote(key, quoted_data(nonce, signing_key), measurement, signature)
         raise ValueError("reference boot recorded")
 
 
@@ -119,6 +134,18 @@ def change_one_byte(work: Path) -> Path:
     return disk
 
 
+def start_exam(database: Path, hub_key: Ed25519PrivateKey) -> ExamSession:
+    """Open the exam with no terminal registered; only a verified boot registers one."""
+    profile = load_profile()
+    bank = make_bank(0, profile)
+    topics = range(profile.bank.topics)
+    qids = [q.qid for topic in topics for q in bank.by_topic(topic)[: profile.paper.per_topic]]
+    paper = encode_paper(bank, "P0042", 1, qids)
+    return ExamSession(
+        database, exam=profile.exam.id, slot=SLOT, centre=CENTRE, paper=paper, terminals={}, hub_key=hub_key
+    )
+
+
 def main() -> int:
     for image in (APPROVED, MODIFIED):
         if not image.exists():
@@ -128,7 +155,8 @@ def main() -> int:
         key = enrol(work)
         terminals = {terminal_id(key): load_der_public_key(key)}
         server, hub = start_hub()
-        app.state.paper = "Exam paper for centre 1"
+        hub_key = Ed25519PrivateKey.generate()
+        session = app.state.exam = start_exam(work / "answers.sqlite", hub_key)
 
         print("0. Reference boot of the approved image")
         reference = app.state.terminal_gate = ReferenceGate(terminals)
@@ -149,11 +177,14 @@ def main() -> int:
         ):
             print(f"\n{title}", flush=True)
             console = boot(work, disk, hub)
-            show(console, "PAPER RECEIVED", "REFUSED", "data block", "Secure Boot", "Secure boot")
-            results.append(("PAPER RECEIVED" in console, "REFUSED (403)" in console, "corrupted" in console))
+            show(console, "EXAM PAGE", "SHEET", "REFUSED", "data block", "Secure boot")
+            results.append(("SHEET ACCEPTED" in console, "REFUSED (403)" in console, "corrupted" in console))
         server.should_exit = True
+        sheets = verify_record(session.close(), hub_key.public_key()).count
+        print(f"\nHub closed the exam: {sheets} signed sheet")
 
-    passed = results == [(True, False, False), (False, True, False), (False, False, True)]
+    expected = [(True, False, False), (False, True, False), (False, False, True)]
+    passed = results == expected and sheets == 1
     print(f"\n{'All three results as expected' if passed else f'UNEXPECTED RESULT: {results}'}")
     return 0 if passed else 1
 

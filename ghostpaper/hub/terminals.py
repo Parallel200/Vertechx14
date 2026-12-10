@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ghostpaper.hub.quotes import verify_quote
 from ghostpaper.sealing.terminals import BootApproval, TerminalManifest, approved_boot, approved_measurement
 from ghostpaper.terminal.client import check_message
+from ghostpaper.terminal.tpm import quoted_data
 
 CHALLENGE_SECONDS = 60
 
@@ -80,8 +81,14 @@ class BootGate(ChallengeGate[EllipticCurvePublicKey]):
         super().__init__(terminals, clock)
         self._approved = approved_boot(approval, board_pub)
 
-    def check(self, terminal_id: str, nonce: bytes, measurement: bytes, signature: bytes) -> None:
-        """Raise ValueError unless `measurement` is a fresh TPM quote of the approved boot."""
+    def check(
+        self, terminal_id: str, nonce: bytes, measurement: bytes, signature: bytes, signing_key: bytes
+    ) -> None:
+        """Raise ValueError unless `measurement` is a fresh TPM quote of the approved boot.
+
+        The quote also covers `signing_key`, the key this boot made for signing the answer sheet.
+        """
         key = self.use_challenge(terminal_id, nonce)
-        if not compare_digest(verify_quote(key, nonce, measurement, signature), self._approved):
+        pcr_digest = verify_quote(key, quoted_data(nonce, signing_key), measurement, signature)
+        if not compare_digest(pcr_digest, self._approved):
             raise ValueError("terminal did not boot the approved image")
