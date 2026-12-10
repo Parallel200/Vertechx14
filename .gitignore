@@ -27,6 +27,7 @@ os/tls/
 os/mkosi.output/
 os/mkosi.cache/
 os/mkosi.crt
+os/nitro/
 *.raw
 *.qcow2
 

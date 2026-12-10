@@ -1,0 +1,3 @@
+# Read before 00-ghostpaper.preset, so the hub runs instead of the terminal.
+disable ghostpaper-terminal.service
+enable ghostpaper-hub.service

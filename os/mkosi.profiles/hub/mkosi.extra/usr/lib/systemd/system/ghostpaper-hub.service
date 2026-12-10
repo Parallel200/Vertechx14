@@ -1,0 +1,16 @@
+[Unit]
+Description=Exam centre hub
+Wants=network-online.target
+After=network-online.target systemd-pcrphase.service
+
+[Service]
+WorkingDirectory=/usr/lib/ghostpaper
+ExecStart=/usr/bin/python3 -B -m ghostpaper.hub.attested --host 0.0.0.0 --port 8080
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=journal+console
+StandardError=journal+console
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
