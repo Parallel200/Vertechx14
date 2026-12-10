@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+echo "# modified" >> "$BUILDROOT/usr/lib/ghostpaper/ghostpaper/terminal/client.py"

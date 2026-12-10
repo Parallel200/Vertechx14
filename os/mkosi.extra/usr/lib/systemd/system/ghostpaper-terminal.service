@@ -1,0 +1,19 @@
+[Unit]
+Description=Exam terminal client
+Wants=network-online.target
+# The last boot phase is measured by systemd-pcrphase.service, so the quote must come after it.
+After=network-online.target systemd-pcrphase.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+WorkingDirectory=/usr/lib/ghostpaper
+ExecStart=/usr/bin/python3 -B -m ghostpaper.terminal.tpm --hub 10.0.2.100:8001
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=60
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

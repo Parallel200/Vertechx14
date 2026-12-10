@@ -5,17 +5,17 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from ghostpaper.hub.terminals import TerminalGate
+from ghostpaper.hub.terminals import BootGate, TerminalGate
 from ghostpaper.profile import load_profile
 
 profile = load_profile()
 app = FastAPI(title="Ghost Paper hub")
-app.state.terminal_gate = None  # TerminalGate, set when the hub is provisioned
+app.state.terminal_gate = None  # TerminalGate or BootGate, set when the hub is provisioned
 app.state.paper = None  # str, set when the hub unlocks the paper
 
 TerminalId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 Hex32 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Hex64 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{128}$")]
+HexBytes = Annotated[str, StringConstraints(pattern=r"^([0-9a-f]{2}){1,512}$")]
 
 
 class ChallengeRequest(BaseModel):
@@ -25,11 +25,11 @@ class ChallengeRequest(BaseModel):
 class PaperRequest(BaseModel):
     terminal_id: TerminalId
     nonce: Hex32
-    measurement: Hex32
-    signature: Hex64
+    measurement: HexBytes  # file measurement or TPM quote, depending on the gate
+    signature: HexBytes
 
 
-def terminal_gate() -> TerminalGate:
+def terminal_gate() -> TerminalGate | BootGate:
     if app.state.terminal_gate is None:
         raise HTTPException(503, "terminal checks are not set up")
     return app.state.terminal_gate
