@@ -179,6 +179,10 @@ class ExamSession:
 
         self._run(store)
 
+    def submitted(self) -> int:
+        """Count the final sheets stored so far."""
+        return self._run(lambda db: db.execute("SELECT COUNT(*) FROM submission").fetchone()[0])
+
     def close(self, closed_at: int | None = None) -> bytes:
         """Stop submissions and return the signed record. Closing again returns the same record."""
 

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centre {{ centre }} · Ghost Paper</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  label { display: block; font-weight: 650; margin: .75rem 0; }
+  textarea, input { display: block; font: inherit; margin-top: .25rem; padding: .5rem; width: 100%; }
+  input { max-width: 16rem; }
+  button { font: inherit; padding: .6rem 1.5rem; }
+  .done { color: var(--gray); }
+  #message { min-height: 1.5rem; font-weight: 650; overflow-wrap: anywhere; }
+  .record { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+{% set order = ["locked", "unlocked", "running", "closed"] %}
+{% set at = order.index(step) %}
+<header class="site-header"><div class="wrap header-inner">
+  <span class="brand">Ghost Paper</span><span>{{ exam }} · Centre {{ centre }}</span>
+</div></header>
+<main class="wrap">
+  <h1>Run the exam</h1>
+  <p>Exam starts at {{ starts_at }}.{% if slot == 2 %} Using the reserve paper.{% endif %}</p>
+  <p id="message" role="status"></p>
+
+  <section>
+    <h2>1. Unlock the paper</h2>
+    {% if at == 0 %}
+    {% if interrupted %}<p><strong>An exam was interrupted.</strong> Unlock again, then press Start to continue it. Submitted answers are safe.</p>{% endif %}
+    <form id="unlock" autocomplete="off">
+      <label>Release message, or the 17 words
+        <textarea name="release" rows="4" spellcheck="false" autocapitalize="off" required></textarea></label>
+      <label>First officer's PIN
+        <input name="first" type="password" autocomplete="off" required></label>
+      <label>Second officer's PIN
+        <input name="second" type="password" autocomplete="off" required></label>
+      <button>Unlock</button>
+    </form>
+    {% else %}<p class="done">Done. The paper is open in this hub's memory only.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>2. Start the exam</h2>
+    {% if at == 1 %}<button data-action="start">Start</button>
+    {% elif at > 1 %}<p class="done">Started.</p>
+    {% else %}<p class="done">Unlock the paper first.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>3. Close the exam</h2>
+    {% if at >= 2 %}<p><strong id="submitted">{{ submitted }}</strong> of {{ candidates }} candidates have submitted.</p>{% endif %}
+    {% if at == 2 %}<button data-action="close" data-confirm="Close the exam? No more answers can be submitted.">Close</button>
+    {% elif at == 3 %}<p>Signed close record, 108 bytes:</p><p class="record"><code>{{ close_record }}</code></p>
+    {% else %}<p class="done">No exam is running.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>4. Send the answers</h2>
+    {% if sent %}<p class="status good"><span aria-hidden="true">✓</span> {{ sent }}</p>
+    {% elif at == 3 %}<p>To {{ board }}. A copy stays in <code>upload.json</code> in the centre folder.</p><button data-action="send">Send</button>
+    {% else %}<p class="done">Close the exam first.</p>{% endif %}
+  </section>
+</main>
+<script>
+  const message = document.getElementById("message");
+  async function act(action, body, button) {
+    button.disabled = true;
+    message.textContent = "Working…";
+    try {
+      const response = await fetch("/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "check the form");
+      location.reload();
+    } catch (error) {
+      message.textContent = `Not done: ${error.message}`;
+      button.disabled = false;
+    }
+  }
+  document.getElementById("unlock")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const body = { release: form.release.value, pins: [form.first.value, form.second.value] };
+    act("unlock", body, form.querySelector("button"));
+  });
+  for (const button of document.querySelectorAll("[data-action]")) {
+    button.addEventListener("click", () => {
+      if (button.dataset.confirm && !confirm(button.dataset.confirm)) return;
+      act(button.dataset.action, {}, button);
+    });
+  }
+  {% if step == "running" %}
+  setInterval(async () => {
+    const response = await fetch("/status");
+    if (response.ok) document.getElementById("submitted").textContent = (await response.json()).submitted;
+  }, 3000);
+  {% endif %}
+</script>
+</body>
+</html>
