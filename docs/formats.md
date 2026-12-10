@@ -139,6 +139,14 @@ question list.
 {"paper_id":"P0042","version":1,"questions":[{"qid":"T00-Q0000","text":"...","options":["23 kg","31 kg","19 kg","46 kg"]}]}
 ```
 
+## Hub link
+
+The terminal connects to the hub using TLS 1.3 and verifies the name
+`hub.ghostpaper` against a certificate signed by the board CA. TLS protects
+exam papers, candidate IDs and submitted sheets from reading or tampering
+in transit. The terminal trusts any hub with a board-signed certificate
+for `hub.ghostpaper`.
+
 ## Final sheet
 
 One JSON object per candidate, signed once by the terminal with Ed25519. The

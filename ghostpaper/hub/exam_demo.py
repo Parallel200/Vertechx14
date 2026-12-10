@@ -1,4 +1,4 @@
-"""Run one exam over loopback HTTP: seal, unlock, answer, submit and close.
+"""Run one exam over loopback: seal, unlock, answer, submit and close.
 
 With `--serve`, the terminal page stays open in the browser until Enter is pressed.
 """
@@ -23,7 +23,8 @@ from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
 from ghostpaper.sealing.terminals import approve_terminal
-from ghostpaper.terminal.client import post
+from ghostpaper.sealing.tls import write_certificates
+from ghostpaper.terminal.client import hub_sender, post
 from ghostpaper.terminal.exam import DIRECTORY, create_app
 
 HUB_PORT, TERMINAL_PORT = 8001, 8002
@@ -67,8 +68,10 @@ def main() -> None:
 
     terminal_key, hub_key = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
     with TemporaryDirectory() as folder:
+        work = Path(folder)
+        write_certificates(work)
         session = ExamSession(
-            Path(folder) / "answers.sqlite",
+            work / "answers.sqlite",
             exam=exam,
             slot=SLOT,
             centre=CENTRE,
@@ -80,8 +83,10 @@ def main() -> None:
         manifest = approve_terminal(DIRECTORY, board_key)
         hub.state.terminal_gate = TerminalGate(board_key.public_key(), manifest, terminals)
         hub.state.exam = session
-        with serve(hub, HUB_PORT) as hub_address:
-            terminal = create_app(CANDIDATE, terminal_key, hub_address)
+        with serve(hub, HUB_PORT, certificates=work) as hub_address:
+            terminal = create_app(
+                CANDIDATE, terminal_key, hub_address, send=hub_sender(work / "board-ca.pem")
+            )
             with serve(terminal, TERMINAL_PORT) as address:
                 if interactive:
                     input(f"Answer at http://{address} then press Enter here to close the exam. ")

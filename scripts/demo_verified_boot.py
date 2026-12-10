@@ -16,13 +16,13 @@ from tempfile import TemporaryDirectory
 from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import load_der_public_key
-from demo_terminal_check import start_hub
 
 from ghostpaper.bank import make_bank
 from ghostpaper.exam_paper import encode_paper
 from ghostpaper.hub.app import app
 from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.quotes import verify_quote
+from ghostpaper.hub.serve import serve
 from ghostpaper.hub.terminals import BootGate, ChallengeGate
 from ghostpaper.integrity.close_record import verify_record
 from ghostpaper.profile import load_profile
@@ -30,7 +30,9 @@ from ghostpaper.sealing.keys import generate_board_key
 from ghostpaper.sealing.terminals import approve_boot
 from ghostpaper.terminal.tpm import load_key, quoted_data, terminal_id
 
-IMAGES = Path(__file__).resolve().parent.parent / "os" / "mkosi.output"
+OS = Path(__file__).resolve().parent.parent / "os"
+CERTIFICATES = OS / "tls"
+IMAGES = OS / "mkosi.output"
 APPROVED = IMAGES / "ghostpaper-terminal.raw"
 MODIFIED = IMAGES / "ghostpaper-terminal-modified.raw"
 FIRMWARE = Path("/usr/share/edk2/ovmf")
@@ -147,14 +149,18 @@ def start_exam(database: Path, hub_key: Ed25519PrivateKey) -> ExamSession:
 
 
 def main() -> int:
+    for name in ("board-ca.pem", "hub.pem", "hub.key"):
+        if not (CERTIFICATES / name).is_file():
+            sys.exit(
+                f"os/tls/{name} is missing. See os/README.md to create certificates and build the images."
+            )
     for image in (APPROVED, MODIFIED):
         if not image.exists():
             sys.exit(f"{image} is missing; build it first (see os/README.md)")
-    with TemporaryDirectory() as temporary:
+    with TemporaryDirectory() as temporary, serve(app, certificates=CERTIFICATES) as hub:
         work = Path(temporary)
         key = enrol(work)
         terminals = {terminal_id(key): load_der_public_key(key)}
-        server, hub = start_hub()
         hub_key = Ed25519PrivateKey.generate()
         session = app.state.exam = start_exam(work / "answers.sqlite", hub_key)
 
@@ -179,7 +185,6 @@ def main() -> int:
             console = boot(work, disk, hub)
             show(console, "EXAM PAGE", "SHEET", "REFUSED", "data block", "Secure boot")
             results.append(("SHEET ACCEPTED" in console, "REFUSED (403)" in console, "corrupted" in console))
-        server.should_exit = True
         sheets = verify_record(session.close(), hub_key.public_key()).count
         print(f"\nHub closed the exam: {sheets} signed sheet")
 

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from ghostpaper.terminal.client import post
+from ghostpaper.terminal.client import DEFAULT_CA, hub_sender, post
 from ghostpaper.terminal.exam import create_app
 from ghostpaper.terminal.tpm import load_key, quote, quoted_data, terminal_id
 
@@ -43,8 +43,15 @@ def demo_candidate() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Show the exam after a verified boot")
     parser.add_argument("--hub", required=True, help="host:port of the hub")
+    parser.add_argument("--ca", type=Path, default=DEFAULT_CA, help="board CA certificate")
     parser.add_argument("--demo", action="store_true", help="submit a blank sheet automatically and exit")
     args = parser.parse_args()
+
+    try:
+        send = hub_sender(args.ca)
+    except OSError:
+        print("REFUSED: cannot reach a trusted hub")
+        return 1
 
     with TemporaryDirectory() as temporary:
         work = Path(temporary)
@@ -62,7 +69,7 @@ def main() -> int:
                 "signing_key": public_key.hex(),
             }
 
-        app = create_app(identity, key, args.hub, prove=prove)
+        app = create_app(identity, key, args.hub, send=send, prove=prove)
         server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
         if not args.demo:
             server.run()

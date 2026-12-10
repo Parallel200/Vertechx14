@@ -19,9 +19,8 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
 
-from ghostpaper.terminal.client import answer, post
+from ghostpaper.terminal.client import DEFAULT_CA, Post, answer, hub_sender
 
-type Post = Callable[[str, str, dict[str, str]], tuple[int, dict[str, str]]]
 type Prove = Callable[[bytes], dict[str, str]]
 
 DIRECTORY = Path(__file__).resolve().parent
@@ -53,8 +52,8 @@ def create_app(
     key: Ed25519PrivateKey,
     hub: str,
     *,
+    send: Post,
     directory: Path = DIRECTORY,
-    send: Post = post,
     prove: Prove | None = None,
 ) -> FastAPI:
     """Build the screen. `hub` is host:port and `directory` holds the measured terminal files.
@@ -68,7 +67,7 @@ def create_app(
         try:
             status, reply = send(hub, path, body)
         except (OSError, ValueError) as exc:
-            raise HTTPException(502, "cannot reach the hub") from exc
+            raise HTTPException(502, "cannot reach a trusted hub") from exc
         if status != 200:
             raise HTTPException(status, reply.get("detail", "hub refused the request"))
         return reply
@@ -90,16 +89,23 @@ def create_app(
     return app
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Show the exam to one candidate")
     parser.add_argument("--hub", default="127.0.0.1:8001", help="host:port of the hub")
     parser.add_argument("--id", required=True, help="candidate id registered for this terminal")
     parser.add_argument("--key", required=True, type=Path, help="raw Ed25519 terminal key")
+    parser.add_argument("--ca", type=Path, default=DEFAULT_CA, help="board CA certificate")
     parser.add_argument("--port", type=int, default=8002)
     args = parser.parse_args()
     key = Ed25519PrivateKey.from_private_bytes(args.key.read_bytes())
-    uvicorn.run(create_app(args.id, key, args.hub), host="127.0.0.1", port=args.port)
+    try:
+        send = hub_sender(args.ca)
+    except OSError:
+        print("REFUSED: cannot reach a trusted hub")
+        return 1
+    uvicorn.run(create_app(args.id, key, args.hub, send=send), host="127.0.0.1", port=args.port)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
