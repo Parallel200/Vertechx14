@@ -1,83 +1,83 @@
 {
   "seal": {
-    "measured_at": "2026-12-10 13:09 UTC",
-    "commit": "a697e62",
+    "measured_at": "2026-12-10 13:48 UTC",
+    "commit": "fc15049",
     "machine": {
       "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
       "threads": 12,
       "ram_gb": 16.4,
       "os": "Linux 7.1.3-201.fc44.x86_64",
       "python": "3.12.13",
-      "load_before": 3.2
+      "load_before": 1.6
     },
     "rows": [
       {
         "Paper": "text",
         "Centres": 500,
         "Processes": 1,
-        "Seconds": 0.16,
-        "Packages/s": 3171,
+        "Seconds": 0.17,
+        "Packages/s": 3022,
         "Paper KB (mean)": 14.0,
         "Package KB (mean)": 29.3,
-        "All packages MB": 14.6,
-        "Peak memory MB": 40.4
+        "All packages MB": 14.7,
+        "Peak memory MB": 82.0
       },
       {
         "Paper": "text",
         "Centres": 500,
         "Processes": 6,
         "Seconds": 0.04,
-        "Packages/s": 12886,
+        "Packages/s": 12385,
         "Paper KB (mean)": 14.0,
         "Package KB (mean)": 29.3,
-        "All packages MB": 14.6,
-        "Peak memory MB": 60.1
+        "All packages MB": 14.7,
+        "Peak memory MB": 114.6
       },
       {
         "Paper": "text",
         "Centres": 5400,
         "Processes": 6,
-        "Seconds": 0.36,
-        "Packages/s": 14846,
+        "Seconds": 0.38,
+        "Packages/s": 14070,
         "Paper KB (mean)": 14.0,
         "Package KB (mean)": 29.3,
-        "All packages MB": 158.0,
-        "Peak memory MB": 70.0
+        "All packages MB": 158.5,
+        "Peak memory MB": 119.3
       },
       {
         "Paper": "text",
         "Centres": 54000,
         "Processes": 6,
-        "Seconds": 3.66,
-        "Packages/s": 14743,
+        "Seconds": 3.77,
+        "Packages/s": 14333,
         "Paper KB (mean)": 14.0,
-        "Package KB (mean)": 29.3,
-        "All packages MB": 1580.0,
-        "Peak memory MB": 87.0
+        "Package KB (mean)": 29.4,
+        "All packages MB": 1584.9,
+        "Peak memory MB": 131.2
       },
       {
         "Paper": "1 MB scan",
         "Centres": 5400,
         "Processes": 6,
-        "Seconds": 10.77,
-        "Packages/s": 502,
+        "Seconds": 10.54,
+        "Packages/s": 512,
         "Paper KB (mean)": 1000.0,
         "Package KB (mean)": 2001.3,
         "All packages MB": 10806.9,
-        "Peak memory MB": 93.9
+        "Peak memory MB": 148.3
       }
     ]
   },
   "release": {
-    "measured_at": "2026-12-10 13:09 UTC",
-    "commit": "a697e62",
+    "measured_at": "2026-12-10 13:48 UTC",
+    "commit": "fc15049",
     "machine": {
       "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
       "threads": 12,
       "ram_gb": 16.4,
       "os": "Linux 7.1.3-201.fc44.x86_64",
       "python": "3.12.13",
-      "load_before": 25.5
+      "load_before": 2.6
     },
     "rows": [
       {
@@ -101,34 +101,34 @@
     ]
   },
   "unlock": {
-    "measured_at": "2026-12-10 13:09 UTC",
-    "commit": "a697e62",
+    "measured_at": "2026-12-10 13:49 UTC",
+    "commit": "fc15049",
     "machine": {
       "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
       "threads": 12,
       "ram_gb": 16.4,
       "os": "Linux 7.1.3-201.fc44.x86_64",
       "python": "3.12.13",
-      "load_before": 19.8
+      "load_before": 3.4
     },
     "rows": [
       {
         "Hub operation": "Verify shares and rebuild R",
         "Runs": 1000,
-        "p50 ms": 0.763,
-        "p95 ms": 0.816
+        "p50 ms": 0.77,
+        "p95 ms": 0.808
       },
       {
         "Hub operation": "Full unlock from shares, with two PINs",
         "Runs": 100,
-        "p50 ms": 87.826,
-        "p95 ms": 92.362
+        "p50 ms": 89.505,
+        "p95 ms": 91.642
       },
       {
         "Hub operation": "Full unlock from the release code, with two PINs",
         "Runs": 100,
-        "p50 ms": 87.415,
-        "p95 ms": 90.461
+        "p50 ms": 88.885,
+        "p95 ms": 92.622
       }
     ]
   },
@@ -418,6 +418,42 @@
         "Slowest ms": 27,
         "All finished after, seconds": 30.0,
         "Disk sync p95 ms": 1.4
+      }
+    ]
+  },
+  "records": {
+    "measured_at": "2026-12-10 13:48 UTC",
+    "commit": "fc15049",
+    "machine": {
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+      "threads": 12,
+      "ram_gb": 16.4,
+      "os": "Linux 7.1.3-201.fc44.x86_64",
+      "python": "3.12.13",
+      "load_before": 0.3
+    },
+    "rows": [
+      {
+        "Centres": 500,
+        "Answer sheets": 211000,
+        "Sheets MB": 327,
+        "Processes": 6,
+        "Close all centres, seconds": 0.9,
+        "Sheets/s": 223378,
+        "Verify records and build root, seconds": 0.04,
+        "Proof bytes for one candidate": 684,
+        "Peak memory MB": 86.9
+      },
+      {
+        "Centres": 5400,
+        "Answer sheets": 2279000,
+        "Sheets MB": 3532,
+        "Processes": 6,
+        "Close all centres, seconds": 10.0,
+        "Sheets/s": 228276,
+        "Verify records and build root, seconds": 0.42,
+        "Proof bytes for one candidate": 812,
+        "Peak memory MB": 87.9
       }
     ]
   }

@@ -11,13 +11,13 @@ The 1 MB scan is random filler. Hub device keys already exist when the timer sta
 
 | Paper | Centres | Processes | Seconds | Packages/s | Paper KB (mean) | Package KB (mean) | All packages MB | Peak memory MB |
 |---|---|---|---|---|---|---|---|---|
-| text | 500 | 1 | 0.16 | 3,171 | 14.0 | 29.3 | 14.6 | 40.4 |
-| text | 500 | 6 | 0.04 | 12,886 | 14.0 | 29.3 | 14.6 | 60.1 |
-| text | 5,400 | 6 | 0.36 | 14,846 | 14.0 | 29.3 | 158.0 | 70.0 |
-| text | 54,000 | 6 | 3.66 | 14,743 | 14.0 | 29.3 | 1,580.0 | 87.0 |
-| 1 MB scan | 5,400 | 6 | 10.77 | 502 | 1,000.0 | 2,001.3 | 10,806.9 | 93.9 |
+| text | 500 | 1 | 0.17 | 3,022 | 14.0 | 29.3 | 14.7 | 82.0 |
+| text | 500 | 6 | 0.04 | 12,385 | 14.0 | 29.3 | 14.7 | 114.6 |
+| text | 5,400 | 6 | 0.38 | 14,070 | 14.0 | 29.3 | 158.5 | 119.3 |
+| text | 54,000 | 6 | 3.77 | 14,333 | 14.0 | 29.4 | 1,584.9 | 131.2 |
+| 1 MB scan | 5,400 | 6 | 10.54 | 512 | 1,000.0 | 2,001.3 | 10,806.9 | 148.3 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.2 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 1.6 before the run; commit fc15049, 2026-12-10 13:48 UTC.
 
 ## One release message for every centre
 
@@ -29,7 +29,7 @@ Send one release message to every centre, and count the centres whose own packag
 | 5,400 | 92 | 23 | 5,400 |
 | 54,000 | 92 | 23 | 54,000 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 25.5 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 2.6 before the run; commit fc15049, 2026-12-10 13:48 UTC.
 
 ## Unlocking at one hub
 
@@ -37,11 +37,11 @@ Time one hub's work at release. It does not depend on the number of centres.
 
 | Hub operation | Runs | p50 ms | p95 ms |
 |---|---|---|---|
-| Verify shares and rebuild R | 1,000 | 0.763 | 0.816 |
-| Full unlock from shares, with two PINs | 100 | 87.826 | 92.362 |
-| Full unlock from the release code, with two PINs | 100 | 87.415 | 90.461 |
+| Verify shares and rebuild R | 1,000 | 0.77 | 0.808 |
+| Full unlock from shares, with two PINs | 100 | 89.505 | 91.642 |
+| Full unlock from the release code, with two PINs | 100 | 88.885 | 92.622 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 19.8 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.4 before the run; commit fc15049, 2026-12-10 13:49 UTC.
 
 ## Generating papers
 
@@ -69,6 +69,21 @@ different seeds ran side by side. Three balancing passes is the generator's defa
 | 5,400 | 6 | 4 | pass | 8 | 0.4496 | 145.1 | 18.8 | 1,687.8 |
 
 12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 6.6 before the run; commit 8737e8c, 2026-12-10 13:30 UTC.
+
+## Closing the exam
+
+Close every centre, then combine the signed close records into one national Merkle root.
+
+Closing includes writing the synthetic answer sheets, and here one laptop does it for all centres.
+The board then verifies every record's signature and builds the root in one process. The proof links
+one candidate's sheet to the national root; it includes the centre's close record.
+
+| Centres | Answer sheets | Sheets MB | Processes | Close all centres, seconds | Sheets/s | Verify records and build root, seconds | Proof bytes for one candidate | Peak memory MB |
+|---|---|---|---|---|---|---|---|---|
+| 500 | 211,000 | 327 | 6 | 0.9 | 223,378 | 0.04 | 684 | 86.9 |
+| 5,400 | 2,279,000 | 3,532 | 6 | 10.0 | 228,276 | 0.42 | 812 | 87.9 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 0.3 before the run; commit fc15049, 2026-12-10 13:48 UTC.
 
 ## One hub under load
 
