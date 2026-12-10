@@ -27,7 +27,6 @@ from pathlib import Path
 from statistics import quantiles
 from tempfile import TemporaryDirectory, TemporaryFile
 
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
@@ -47,6 +46,7 @@ from ghostpaper.release.shares import combine, deal, decode_shares, encode_share
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import open_package, seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.sealing.terminals import approve_terminal
 from ghostpaper.terminal.client import answer, post
 from ghostpaper.terminal.exam import DIRECTORY as TERMINAL_FILES
@@ -254,8 +254,7 @@ def benchmark_unlock(combine_runs: int = 1000, unlock_runs: int = 100) -> list[R
     profile, device_key = shared.profile, generate_device_key()
     package, manifest = shared.seal(shared.paper(1), 1, device_key)
     pins = ("1379", "8264")
-    hasher = PasswordHasher()
-    hub = HubState(1, device_key, shared.board_key.public_key(), tuple(hasher.hash(pin) for pin in pins))
+    hub = HubState(1, seal_device_key(device_key, pins, 1), shared.board_key.public_key())
 
     def rebuild() -> bytes:
         shares = decode_shares(shared.message, exam=shared.id, slot=SLOT, profile=profile)

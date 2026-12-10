@@ -13,7 +13,7 @@ from ghostpaper.integrity.commitment import Commitment, load_commitment
 from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.shares import GROUP_NAMES, Share
 from ghostpaper.release.unlock import HubState
-from ghostpaper.sealing.keys import load_board_key, load_board_public_key, load_device_key
+from ghostpaper.sealing.keys import load_board_key, load_board_public_key
 from ghostpaper.sealing.package import Manifest, Package
 from ghostpaper.sealing.terminals import TerminalManifest
 
@@ -83,7 +83,7 @@ class CentreFolder:
 
     path: Path
     info: ExamInfo
-    hub: HubState  # centre number, device key, pinned board key, two PIN hashes and the PIN limit
+    hub: HubState  # centre number, sealed device key, pinned board key and the PIN limit
     hub_key: Ed25519PrivateKey  # signs the close record
     packages: dict[int, Package]
     manifests: dict[int, Manifest]
@@ -109,16 +109,14 @@ class CentreFolder:
 def load_centre(path: Path) -> CentreFolder:
     folders = {MAIN_SLOT: path, CONTINGENCY_SLOT: path / "contingency"}
     manifests = {slot: _read(folder / "manifest.json") for slot, folder in folders.items()}
-    first, second = _read(path / "pins.json")
     board_pub = load_board_public_key(path / "board.pub")
     return CentreFolder(
         path=path,
         info=ExamInfo.load(path / "exam.json"),
         hub=HubState(
             centre=int(path.resolve().name.removeprefix("C")),
-            device_priv=load_device_key(path / "device.key"),
+            sealed_device_key=_read(path / "device-key.json"),
             board_pub=board_pub,
-            pin_hashes=(first, second),
             pin_attempts=PinAttempts(path / "pin-attempts.sqlite", AuditLog(path / "audit.jsonl")),
         ),
         hub_key=load_board_key(path / "hub.key"),

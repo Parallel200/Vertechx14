@@ -11,7 +11,6 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ghostpaper.attribution import LeakMatcher
@@ -41,6 +40,7 @@ from ghostpaper.release.shares import deal, encode_shares, publish_shares
 from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.sealing.terminals import approve_terminal
 from ghostpaper.sealing.tls import write_certificates
 from ghostpaper.terminal.client import hub_sender, post
@@ -110,13 +110,13 @@ def run(work: Path) -> None:
     step(3, "Seal one package per centre")
     board_key = generate_board_key()
     R, trustees, time_services, share_hashes = deal(profile, exam, SLOT)
-    hasher = PasswordHasher()
-    pin_hashes = (hasher.hash(PINS[0]), hasher.hash(PINS[1]))
     hubs, sealed = {}, {}
     for centre in (CENTRE, OTHER_CENTRE):
         device_key = generate_device_key()
         attempts = PinAttempts(work / f"pins-{centre}.sqlite", AuditLog(work / f"hub-{centre}.jsonl"))
-        hubs[centre] = HubState(centre, device_key, board_key.public_key(), pin_hashes, attempts)
+        hubs[centre] = HubState(
+            centre, seal_device_key(device_key, PINS, centre), board_key.public_key(), attempts
+        )
         sealed[centre] = seal(
             encode_paper(bank, paper_of[centre]["paper_id"], 1, paper_of[centre]["qids"]),
             R=R,

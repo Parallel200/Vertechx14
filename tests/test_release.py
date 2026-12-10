@@ -1,7 +1,6 @@
 from dataclasses import dataclass, replace
 
 import pytest
-from argon2 import PasswordHasher
 
 from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.code import code_to_words, encode_code, words_to_code
@@ -9,6 +8,7 @@ from ghostpaper.release.shares import Share, combine, deal, decode_shares, encod
 from ghostpaper.release.unlock import HubState, unlock, unlock_with_code, unlock_with_release
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import Manifest, Package, seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 
 PAPER = b"Centre 42 exam paper"
 CONTINGENCY_PAPER = b"Centre 42 contingency exam paper"
@@ -41,8 +41,7 @@ def papers():
     profile = load_profile()
     exam, centre = profile.exam.id, 42
     device_key, board_key = generate_device_key(), generate_board_key()
-    hasher = PasswordHasher()
-    hub = HubState(centre, device_key, board_key.public_key(), (hasher.hash(PINS[0]), hasher.hash(PINS[1])))
+    hub = HubState(centre, seal_device_key(device_key, PINS, centre), board_key.public_key())
     scenarios = []
     for slot, paper in enumerate((PAPER, CONTINGENCY_PAPER), start=1):
         R, trustees, time_services, share_hashes = deal(profile, exam, slot)

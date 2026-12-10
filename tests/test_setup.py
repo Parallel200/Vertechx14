@@ -18,6 +18,7 @@ from ghostpaper.profile import load_profile
 from ghostpaper.release.code import encode_code
 from ghostpaper.release.shares import combine, encode_shares
 from ghostpaper.release.unlock import unlock, unlock_with_code
+from ghostpaper.sealing.pinwrap import open_device_key
 from ghostpaper.setup import setup
 
 STARTS_AT = datetime(2026, 12, 20, 10, tzinfo=UTC)
@@ -136,6 +137,16 @@ def test_pins_and_answers_are_not_stored(exam):
     assert not any(
         '"answer"' in path.read_text() or '"questions"' in path.read_text() for path in centre_files
     )
+
+
+def test_centre_stores_only_the_sealed_device_key(exam):
+    folder, pins = exam
+    for label, pair in pins.items():
+        centre = load_centre(folder / "centres" / label)
+        assert not (centre.path / "device.key").exists()
+        assert not (centre.path / "pins.json").exists()
+        key = open_device_key(centre.hub.sealed_device_key, pair, centre.hub.centre)
+        assert key.private_bytes_raw().hex() not in (centre.path / "device-key.json").read_text()
 
 
 def test_two_exams_have_different_papers(exam, tmp_path):

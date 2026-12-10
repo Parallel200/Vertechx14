@@ -379,7 +379,8 @@ status 1 if the available trustees fall short or the roster is invalid.
 `python -m ghostpaper.setup exam/` writes this folder. `ghostpaper/exam_folder.py` reads it with
 `load_board(exam)`, `load_holders(exam)` and `load_centre(exam / "centres" / "C042")`. Setup sees every paper,
 key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each
-candidate key to its own exam PC, then delete the setup copy.
+candidate key to its own exam PC, then delete the setup copy. Recreate exam folders made before
+PIN-based device key encryption was introduced.
 
 ```
 exam/exam.json                exam id, number of centres, starts_at (ISO 8601 with a UTC offset)
@@ -387,17 +388,17 @@ exam/board/                   board.key board.pub papers.json assignments.json c
                               commitment.json share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
 exam/holders/                 trustee-1..5.json  time-service-1..3.json
 exam/terminals/C042/          C042-001.key
-exam/centres/C042/            exam.json board.pub device.key hub.key pins.json terminal-manifest.json
+exam/centres/C042/            exam.json board.pub device-key.json hub.key terminal-manifest.json
                               package.json manifest.json contingency/{package,manifest}.json
                               tls/{board-ca.pem,hub.pem,hub.key} terminals/C042-001.pub
 ```
 
 | File | Content |
 |---|---|
-| `*.key`, `*.pub` outside `tls/` | Raw 32-byte keys. X25519 for `device.key`, Ed25519 otherwise |
+| `*.key`, `*.pub` outside `tls/` | Raw 32-byte Ed25519 keys |
 | `tls/` | Keys and certificates in PEM format |
 | `holders/*.json` | `group` (0 trustee, 1 time service), `index`, and `shares`: slot number to share in hex |
-| `pins.json` | Two Argon2id hashes. Setup prints the PINs once and does not store them |
+| `device-key.json` | Version, Argon2id parameters, and hex-encoded salt, nonce and ciphertext. Both PINs derive the AES-GCM key that encrypts the X25519 private key, with the centre number and format version authenticated. Setup shows the PINs once |
 | `share-hashes.json` | Slot number to the holder hashes that are also in every signed manifest |
 | `package.json`, `manifest.json` | Output of `seal`. The centre's main paper is slot 1 |
 | `contingency/` | The centre's reserve paper, slot 2. It needs its own release |

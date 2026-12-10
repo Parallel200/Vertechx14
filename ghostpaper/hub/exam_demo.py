@@ -7,7 +7,6 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ghostpaper.bank import make_bank
@@ -22,6 +21,7 @@ from ghostpaper.release.shares import deal, publish_shares
 from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
+from ghostpaper.sealing.pinwrap import seal_device_key
 from ghostpaper.sealing.terminals import approve_terminal
 from ghostpaper.sealing.tls import write_certificates
 from ghostpaper.terminal.client import hub_sender, post
@@ -59,10 +59,7 @@ def main() -> None:
         translog=translog,
     )
     pins = ("1379", "8264")
-    hasher = PasswordHasher()
-    hub_state = HubState(
-        CENTRE, device_key, board_key.public_key(), (hasher.hash(pins[0]), hasher.hash(pins[1]))
-    )
+    hub_state = HubState(CENTRE, seal_device_key(device_key, pins, CENTRE), board_key.public_key())
     quorum = trustees[: release.trustee_threshold] + time_services[: release.time_service_threshold]
     message = publish_shares(quorum, exam=exam, slot=SLOT, profile=profile, translog=translog)
     paper = unlock(package, manifest, [message], profile=profile, hub=hub_state, pins=pins, translog=translog)
