@@ -32,6 +32,8 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 
 ## If something goes wrong
 
+- **A PIN is wrong.** From the third wrong attempt in a row the hub waits before the next one: 5 seconds, doubling
+  to at most 60. Restarting does not reset the wait. Attempts are recorded in `audit.jsonl` in the centre folder.
 - **The hub restarts during the exam.** Start it again, unlock with the same release and press Start. Submitted
   answers are kept and each candidate sees the same question order.
 - **The board cannot be reached.** The signed record and answers stay in `upload.json` in the centre folder.
@@ -41,7 +43,8 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 ## Limits
 
 - The app checks the PINs. They are not part of the encryption key, so a stolen hub folder together with the
-  release opens that centre's paper.
+  release opens that centre's paper. The wait after wrong PINs is also a check in the app, and someone who can
+  edit the centre folder can reset it.
 - The operator page has no login. Anyone using the hub computer can start, close or send.
 - The open paper stays in memory, but the answers and `upload.json` are stored unencrypted in the centre folder.
 - The hub does not check the start time. The time services do, before they release their shares.

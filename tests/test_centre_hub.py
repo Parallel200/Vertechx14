@@ -142,6 +142,22 @@ def test_restart_continues_the_exam_and_keeps_the_upload(exam):
     assert page.post("/unlock", json={"release": words, "pins": pins}).status_code == 400
 
 
+def test_restart_keeps_the_delay_after_wrong_pins(exam):
+    folder, pins = exam
+    message, _ = release(folder)
+    page = operator(folder)
+    for _ in range(3):
+        wrong = page.post("/unlock", json={"release": message, "pins": [pins[0], "wrong"]})
+        assert wrong.json()["detail"] == "PIN verification failed"
+
+    page = operator(folder)
+    early = page.post("/unlock", json={"release": message, "pins": pins})
+    assert early.status_code == 400 and "try again in" in early.json()["detail"]
+    assert page.get("/status").json()["step"] == "locked"
+    log = (folder / "centres/C002/audit.jsonl").read_text()
+    assert log.count('"wrong"') == 3 and not any(pin in log for pin in pins)
+
+
 def test_contingency_release_opens_the_reserve_paper(exam):
     folder, pins = exam
     _, words = release(folder, CONTINGENCY_SLOT)

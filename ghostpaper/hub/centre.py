@@ -3,6 +3,7 @@
 import json
 import os
 from base64 import b64decode
+from dataclasses import replace
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from threading import Lock
@@ -14,8 +15,10 @@ from fastapi import FastAPI
 from ghostpaper.exam_folder import load_centre
 from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.terminals import TerminalGate
+from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
+from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.code import WORD_COUNT, decode_code, words_to_code
 from ghostpaper.release.unlock import unlock, unlock_with_code
 
@@ -61,6 +64,9 @@ class Centre:
         self.name = f"C{self.folder.hub.centre:03d}"
         self.upload = folder / "upload.json"  # signed close record and sheets, written at close
         self.translog = TransparencyLog(self.folder.translog)
+        # Kept on disk, so a restart does not reset the delay. The log is private to the centre.
+        attempts = PinAttempts(folder / "pin-attempts.sqlite", AuditLog(folder / "audit.jsonl"))
+        self._hub = replace(self.folder.hub, pin_attempts=attempts)
         self.sent: str | None = None
         self._app = app
         self._paper: tuple[int, bytes] | None = None
@@ -112,7 +118,7 @@ class Centre:
             if slot not in self.folder.packages:
                 raise ValueError("release is for a different exam or slot")
             package, manifest = self.folder.packages[slot], self.folder.manifests[slot]
-            options = {"hub": self.folder.hub, "pins": pins, "translog": self.translog}
+            options = {"hub": self._hub, "pins": pins, "translog": self.translog}
             if is_code:
                 paper = unlock_with_code(package, manifest, message, **options)
             else:
