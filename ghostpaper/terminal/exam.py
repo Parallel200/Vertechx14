@@ -10,6 +10,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 import uvicorn
@@ -72,11 +73,17 @@ def create_app(
             raise HTTPException(status, reply.get("detail", "hub refused the request"))
         return reply
 
+    paper_lock = Lock()
+
     @cache
-    def paper() -> dict[str, Any]:
+    def fetch_paper() -> dict[str, Any]:
         """Pass the hub's terminal check and fetch the paper, once."""
         nonce = bytes.fromhex(call("/terminal/challenge", {"terminal_id": candidate_id})["nonce"])
         return json.loads(call("/terminal/paper", prove(nonce))["paper"])
+
+    def paper() -> dict[str, Any]:
+        with paper_lock:
+            return fetch_paper()
 
     @app.get("/", response_class=HTMLResponse)
     def page(request: Request) -> HTMLResponse:

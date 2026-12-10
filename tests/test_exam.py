@@ -1,7 +1,10 @@
 import json
 from base64 import b64decode
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from shutil import copytree
+from threading import Barrier
+from time import sleep
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -202,6 +205,33 @@ def test_candidate_answers_on_the_terminal(session, make_terminal):
     sheet = b64decode(session.export_upload()["sheets"][0]["sheet"])
     assert json.loads(sheet)["answers"][QIDS[0]] == "D"
     assert result.json()["sheet_hash"] == sha256(sheet).hexdigest()
+
+
+def test_simultaneous_requests_fetch_paper_once(make_terminal, monkeypatch):
+    terminal = make_terminal()
+    gate = hub_app.state.terminal_gate
+    challenge = gate.challenge
+    challenges = []
+
+    def delayed_challenge(terminal_id):
+        challenges.append(terminal_id)
+        nonce = challenge(terminal_id)
+        sleep(0.15)
+        return nonce
+
+    monkeypatch.setattr(gate, "challenge", delayed_challenge)
+    requests = 4
+    start = Barrier(requests)
+
+    def get_page(_):
+        start.wait(timeout=1)
+        return terminal.get("/").status_code
+
+    with ThreadPoolExecutor(max_workers=requests) as pool:
+        statuses = list(pool.map(get_page, range(requests)))
+
+    assert statuses == [200] * requests
+    assert challenges == [CANDIDATE]
 
 
 def test_modified_terminal_gets_no_paper(make_terminal, tmp_path):
