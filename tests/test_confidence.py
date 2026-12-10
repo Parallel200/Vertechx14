@@ -21,6 +21,7 @@ from ghostpaper.attribution import (
     parse_key_leak,
 )
 from ghostpaper.attribution.__main__ import main
+from ghostpaper.attribution.facts import _split_options
 from ghostpaper.bank import make_bank
 from ghostpaper.generator import GenConfig, Generator
 from ghostpaper.integrity.commitment import commit, to_public
@@ -148,6 +149,37 @@ def test_fact_parser_comparators_and_options(exam):
     assert compare_facts(exact.replace("given", "given at most"), question).contradictions == [
         "Unexpected comparator <="
     ]
+
+
+@pytest.mark.parametrize(
+    ("ending", "options"),
+    [
+        ("17 A and 8 A.", []),
+        ("17 C and 8 C.", []),
+        ("17 A and 8  A. A) 12 A B) 25 A C) 9 A D) 34 A", ["12 A", "25 A", "9 A", "34 A"]),
+        ("17 A and 8 A. (a) 12 A (b) 25 A", ["12 A", "25 A"]),
+        ("17 A and 8 A. A. 12 C B. 25 C C. 9 C D. 34 C", ["12 C", "25 C", "9 C", "34 C"]),
+        ("17 and 8. A) 12 B) 25 C) 9 D) 34", ["12", "25", "9", "34"]),
+    ],
+)
+def test_units_are_not_option_markers(ending, options):
+    stem, found = _split_options(f"What is the mass of a field given {ending}")
+    assert [option.strip() for option in found] == options
+    assert stem.startswith("What is the mass of a field given 17")
+
+
+def test_ampere_at_the_end_of_a_sentence_keeps_full_weight(exam):
+    bank = exam[0]
+    question = next(q for q in bank.questions if all(fact.endswith(" A") for fact in q.facts))
+    leak = f"1. What is the mass of a field given {question.facts[0]} and {question.facts[1]}."
+    assert compare_facts(leak, question).contradictions == []
+
+
+def test_confidence_is_never_shown_as_certain(exam):
+    bank, papers, matcher = exam[:3]
+    result = attribute(matcher.match_leak([bank.get(qid).text for qid in papers[0]["qids"][:14]]))
+    assert result.confidence > 0.995
+    assert "(confidence > 0.99; 14 of 14 questions)" in result.wording
 
 
 def test_commitment_claim(exam, wording):

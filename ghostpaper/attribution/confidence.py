@@ -97,7 +97,8 @@ def attribute(report: LeakReport) -> AttributionResult:
     target = (
         f"committed paper {best[0]}" if len(best) == 1 else f"a mix of committed papers {' + '.join(best)}"
     )
-    wording = f"fits {target} (confidence {confidence:.2f}; {matched} of {report.total} questions)"
+    shown = f"{confidence:.2f}" if confidence < 0.995 else "> 0.99"  # never claim certainty
+    wording = f"fits {target} (confidence {shown}; {matched} of {report.total} questions)"
     hashes = {paper_id: report.paper_hashes[paper_id] for paper_id in best if paper_id in report.paper_hashes}
     return AttributionResult("fits", best, confidence, reasons, alternatives, wording, hashes)
 
