@@ -3,21 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exam not ready</title>
+<title>{{ 'This PC is refused' if pc_refused else 'Exam not ready' }}</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="student-page">
 <header class="site-header">
   <div class="wrap header-inner">
     <span class="brand">Ghost Paper · Exam</span>
-    <span class="header-context">Candidate {{ candidate_id }}</span>
+    {% if not pc_refused %}<span class="header-context">Candidate {{ candidate_id }}</span>{% endif %}
   </div>
 </header>
 <main class="wrap">
   <div class="waiting-card">
-    <section class="state-waiting">
+    <section class="{{ 'state-refused' if pc_refused else 'state-waiting' }}">
+      {% if pc_refused %}
+      <h1>This PC is refused</h1>
+      <p>It did not start the approved exam system, so no paper was sent.</p>
+      <p><small>{{ reason }}</small></p>
+      {% else %}
       <h1>The exam is not ready</h1>
       <p>{{ reason }}</p>
+      {% endif %}
       <button class="primary" onclick="location.reload()">Try again</button>
     </section>
   </div>
