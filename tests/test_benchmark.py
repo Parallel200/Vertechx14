@@ -18,7 +18,7 @@ def test_release_message_is_the_same_size_and_opens_every_package():
 
 def test_papers_pass_the_gate():
     rows = benchmark.benchmark_papers(required=2, national=4, seeds=1)
-    assert [(row["Centre papers"], row["Gate"]) for row in rows] == [(2, "pass"), (4, "pass")]
+    assert [(row["Centre papers"], row["Gate"]) for row in rows] == [(2, "pass"), (4, "pass"), (4, "pass")]
 
 
 def test_results_merge_and_render(tmp_path, monkeypatch):

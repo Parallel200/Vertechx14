@@ -257,32 +257,44 @@ def benchmark_unlock(combine_runs: int = 1000, unlock_runs: int = 100) -> list[R
     return rows
 
 
-def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: int = 3) -> list[Row]:
+def _build_papers(task: tuple[int, int, int]) -> tuple[list[dict], float]:
+    count, passes, seed = task
+    profile = load_profile()
+    start = time.perf_counter()
+    config = GenConfig(n_papers=count, passes=passes)
+    papers = Generator(make_bank(0, profile), seed=seed, config=config, profile=profile).build()
+    return papers, time.perf_counter() - start
+
+
+def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: int = 5) -> list[Row]:
     """Generate one paper per centre from the profile's question bank, then run the full fairness gate.
 
-    Generation uses one process, because each paper is checked against all earlier ones.
+    Each build uses one process, because each paper is checked against all earlier ones; builds for
+    different seeds ran side by side. Three balancing passes is the generator's default.
     """
     profile = load_profile()
     bank = make_bank(0, profile)
+    cases = [(required, 3), (national, 3), (national, 6)]
+    tasks = [(count, passes, seed) for count, passes in cases for seed in range(seeds)]
+    with mp.get_context("fork").Pool(min(PROCESSES, seeds)) as pool:
+        builds = pool.map(_build_papers, tasks, chunksize=1)
     rows = []
-    for count, seed in [(count, seed) for count in (required, national) for seed in range(seeds)]:
+    for (_, passes, seed), (papers, build_seconds) in zip(tasks, builds, strict=True):
         with peak_memory() as peak:
             start = time.perf_counter()
-            papers = Generator(bank, seed=seed, config=GenConfig(n_papers=count), profile=profile).build()
-            built = time.perf_counter()
             report = check(papers, bank, profile)
-            checked = time.perf_counter()
+            gate_seconds = time.perf_counter() - start
         rows.append(
             {
-                "Bank questions": len(bank.questions),
                 "Centre papers": report["n_main"],
+                "Balancing passes": passes,
                 "Seed": seed,
-                "Build seconds": round(built - start, 1),
-                "Gate seconds": round(checked - built, 1),
                 "Gate": "pass" if report["passed"] else "FAIL",
                 f"Max overlap (limit {report['overlap_cap']})": report["overlap_max"],
                 f"Max score spread (limit {report['spread_limit']})": max(report["spread_marks"].values()),
-                "Peak memory MB": peak["MB"],
+                "Build seconds": round(build_seconds, 1),
+                "Gate seconds": round(gate_seconds, 1),
+                "Gate memory MB": peak["MB"],
             }
         )
     return rows
