@@ -342,3 +342,32 @@ python -m ghostpaper.integrity.translog readiness --roster roster.json --availab
 The command prints a readiness message and exits with status 0 when at least
 three trustees are available, including at least one outsider. It exits with
 status 1 if the available trustees fall short or the roster is invalid.
+
+## Exam folder
+
+`python -m ghostpaper.setup exam/` writes this folder. `ghostpaper/exam_folder.py` reads it with
+`load_board(exam)`, `load_holders(exam)` and `load_centre(exam / "centres" / "C042")`. Setup sees every paper,
+key and share, so run it on an offline machine, give each holder and centre only its own files, and then
+delete the rest.
+
+```
+exam/exam.json                exam id, number of centres, starts_at (ISO 8601 with a UTC offset)
+exam/board/                   board.key board.pub papers.json assignments.json commitment.json
+                              share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
+exam/holders/                 trustee-1..5.json  time-service-1..3.json
+exam/centres/C042/            exam.json board.pub device.key hub.key pins.json terminal-manifest.json
+                              package.json manifest.json contingency/{package,manifest}.json
+                              tls/{board-ca.pem,hub.pem,hub.key} terminals/C042-001.key
+```
+
+| File | Content |
+|---|---|
+| `*.key`, `board.pub` outside `tls/` | Raw 32-byte keys. `device.key` is X25519, the others are Ed25519. `tls/` uses PEM |
+| `holders/*.json` | `group` (0 trustee, 1 time service), `index`, and `shares`: slot number to share in hex |
+| `pins.json` | Two Argon2id hashes. Setup prints the PINs once and does not store them |
+| `share-hashes.json` | Slot number to the holder hashes that are also in every signed manifest |
+| `package.json`, `manifest.json` | Output of `seal`. The centre's main paper is slot 1 |
+| `contingency/` | The centre's reserve paper, slot 2. It needs its own release |
+| `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
+
+The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.
