@@ -19,7 +19,7 @@ def _hub_request(hub: str, path: str, data: dict[str, str] | None = None) -> dic
             connection.request("POST", path, json.dumps(data), {"Content-Type": "application/json"})
         response = connection.getresponse()
         if response.status != 200:
-            raise ValueError("hub request failed")
+            raise ValueError(json.loads(response.read())["detail"])
         return json.loads(response.read())
 
 
@@ -32,8 +32,9 @@ def _check(
             document = b64decode(_hub_request(hub, "/attestation")["document"], validate=True)
             if not document:
                 raise ValueError("empty attestation document")
-    except (HTTPException, OSError, ValueError, KeyError, TypeError):
-        print(f"{label} could not provide an attestation document")
+    except (HTTPException, OSError, ValueError, KeyError, TypeError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        print(f"{label} could not provide an attestation document ({reason})")
         return False
     try:
         released = decrypt(key, ciphertext, document)

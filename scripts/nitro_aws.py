@@ -23,11 +23,12 @@ from ghostpaper.sealing.keys import key_id
 TAG_KEY = "project"
 TAG_VALUE = "ghostpaper-18"
 TAG = f"Key={TAG_KEY},Value={TAG_VALUE}"
-TAG_FILTER = f"Name=tag:{TAG_KEY},Values={TAG_VALUE}"
 GIB = 1024**3
 BLOCK_SIZE = 512 * 1024
 ZERO_BLOCK = bytes(BLOCK_SIZE)
 WORKERS = 16
+HUBS = ("ghostpaper-hub", "ghostpaper-hub-modified")
+INSTANCE_TYPE = "t3.small"
 OS = Path(__file__).resolve().parent.parent / "os"
 IMAGES = OS / "mkosi.output"
 PCR_TOOL = OS / "nitro" / "usr" / "bin" / "nitro-tpm-pcr-compute"
@@ -180,7 +181,7 @@ def create_security_group(cidr: str) -> str:
     return group
 
 
-def launch(ami: str, group: str) -> str:
+def launch(ami: str, group: str, instance_type: str) -> str:
     """Launch the hub with a public IPv4 address and required IMDSv2."""
     groups = aws("ec2", "describe-security-groups", "--group-ids", group)["SecurityGroups"]
     vpc = groups[0]["VpcId"]
@@ -202,7 +203,7 @@ def launch(ami: str, group: str) -> str:
         "--image-id",
         ami,
         "--instance-type",
-        "t3.small",
+        instance_type,
         "--count",
         "1",
         "--network-interfaces",
@@ -306,22 +307,27 @@ def _try_aws(*args: str, ignore: str | None = None) -> dict[str, Any] | None:
         return None
 
 
-def _tagged_ids(kind: str) -> list[str] | None:
-    if kind == "instances":
-        states = "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"
-        result = _try_aws("ec2", "describe-instances", "--filters", TAG_FILTER, states)
-        if result is None:
-            return None
-        return sorted(item["InstanceId"] for group in result["Reservations"] for item in group["Instances"])
+def _is_ours(resource: dict[str, Any]) -> bool:
+    return {"Key": TAG_KEY, "Value": TAG_VALUE} in resource.get("Tags", [])
 
+
+def _tagged_ids(kind: str) -> list[str] | None:
+    """List our resources. Tags are compared here because EC2's tag filter misses pending snapshots."""
     collection, field, options = {
+        "instances": ("Reservations", "InstanceId", ()),
         "images": ("Images", "ImageId", ("--owners", "self", "--include-disabled", "--include-deprecated")),
         "snapshots": ("Snapshots", "SnapshotId", ("--owner-ids", "self")),
         "volumes": ("Volumes", "VolumeId", ()),
         "security-groups": ("SecurityGroups", "GroupId", ()),
     }[kind]
-    result = _try_aws("ec2", f"describe-{kind}", *options, "--filters", TAG_FILTER)
-    return None if result is None else sorted(item[field] for item in result[collection])
+    result = _try_aws("ec2", f"describe-{kind}", *options)
+    if result is None:
+        return None
+    items = result[collection]
+    if kind == "instances":
+        items = [item for group in items for item in group["Instances"]]
+        items = [item for item in items if item["State"]["Name"] != "terminated"]
+    return sorted(item[field] for item in items if _is_ours(item))
 
 
 def _tagged_key_states() -> dict[str, str | None] | None:
@@ -392,7 +398,7 @@ def measure(uki: Path) -> dict[str, str]:
     return json.loads(result.stdout)["Measurements"]
 
 
-def deploy(cidr: str, state: Path) -> None:
+def deploy(cidr: str, state: Path, instance_type: str) -> None:
     """Create the key, both images and both hubs, and write what the demo needs to `state`."""
     pcrs = measure(IMAGES / "ghostpaper-hub.efi")
     device = X25519PrivateKey.generate()
@@ -403,12 +409,22 @@ def deploy(cidr: str, state: Path) -> None:
         "device_key_id": key_id(device.public_key().public_bytes_raw()).hex(),
     }
     group = create_security_group(cidr)
-    for name in ("ghostpaper-hub", "ghostpaper-hub-modified"):
+    for name in HUBS:
         print(f"{name}: uploading", flush=True)
         ami = register_image(upload_snapshot(IMAGES / f"{name}.raw"), f"{name}-{int(time.time())}")
-        details[name] = f"{public_ip(launch(ami, group))}:8080"
+        details[name] = f"{public_ip(launch(ami, group, instance_type))}:8080"
         print(f"{name}: launched", flush=True)
         state.write_text(json.dumps(details))
+
+
+def relaunch(name: str, state: Path, instance_type: str) -> None:
+    """Start a fresh hub from an image that `deploy` already uploaded. It can accept the key again."""
+    images = aws("ec2", "describe-images", "--owners", "self")["Images"]
+    ami = next(i["ImageId"] for i in images if _is_ours(i) and i["Name"].rpartition("-")[0] == name)
+    groups = _tagged_ids("security-groups") or []
+    details = json.loads(state.read_text())
+    details[name] = f"{public_ip(launch(ami, groups[0], instance_type))}:8080"
+    state.write_text(json.dumps(details))
 
 
 def main() -> int:
@@ -417,11 +433,19 @@ def main() -> int:
     create = commands.add_parser("deploy", help="create everything (costs money until cleanup)")
     create.add_argument("--cidr", required=True, help="your public IPv4 address as a /32")
     create.add_argument("--state", type=Path, required=True, help="file to write for demo_kms_release.py")
+    again = commands.add_parser("relaunch", help="start a fresh hub from an uploaded image")
+    again.add_argument("--hub", choices=HUBS, required=True)
+    again.add_argument("--state", type=Path, required=True, help="file written by deploy")
+    for command in (create, again):
+        command.add_argument("--instance-type", default=INSTANCE_TYPE)
     commands.add_parser("cleanup", help="delete everything with our tag")
     commands.add_parser("status", help="list what still exists")
     args = parser.parse_args()
     if args.command == "deploy":
-        deploy(args.cidr, args.state)
+        deploy(args.cidr, args.state, args.instance_type)
+        return 0
+    if args.command == "relaunch":
+        relaunch(args.hub, args.state, args.instance_type)
         return 0
     return cleanup() if args.command == "cleanup" else status()
 

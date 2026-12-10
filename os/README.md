@@ -51,6 +51,32 @@ Rebuild both images after any change in `ghostpaper/terminal/`.
 - The checks cover what was booted. They do not detect an attack on a running terminal after boot.
 - The reference boot and the registration of each terminal's TPM key must happen on a trusted machine.
 
+## Hub key release on AWS
+
+The `hub` profile builds the exam centre hub for an EC2 instance with NitroTPM. AWS KMS releases the hub's device key only to a machine that booted the approved image:
+
+1. At start the hub makes an RSA key in memory. NitroTPM returns an attestation document, signed by AWS, that contains the public key and the boot measurements.
+2. A laptop passes the document to KMS `Decrypt`. The KMS key policy allows decryption only if PCR 4 (the boot binary, whose command line holds the dm-verity root hash) and PCR 12 (command line overrides) match the approved image.
+3. KMS encrypts its answer to the public key in the document, so only that hub can open it. The laptop never sees the device key, and the hub has no AWS credentials or IAM role.
+
+```bash
+os/nitro-tools.sh                                      # Amazon's attestation tools, checked by SHA-256
+uv run python -m ghostpaper.sealing.tls os/tls
+cd os
+mkosi --profile hub -f build                           # approved hub
+mkosi --profile hub --profile hub-modified -f build    # one line added to the hub code
+cd ..
+mkdir -p data
+export AWS_PROFILE=...                                 # needs EC2, EBS and KMS rights, no IAM rights
+uv run python scripts/nitro_aws.py deploy --cidr <your public IPv4>/32 --state data/release.json
+uv run python scripts/demo_kms_release.py --state data/release.json
+uv run python scripts/nitro_aws.py cleanup             # delete everything again
+```
+
+`deploy` creates one KMS key, one security group (port 8080 from your address only), two snapshots, two AMIs and two `t3.small` instances in `ap-south-1`. Both instances together cost about 0.06 USD per hour. Everything is tagged `project=ghostpaper-18`, and `cleanup` deletes only what has that tag. Uploading takes several minutes per image. A hub accepts one key per boot, so run `deploy` again to repeat the demo from the start.
+
+**Limits:** KMS proves which image booted, not that the running machine was never attacked afterwards. Anyone who may change the key policy can weaken the rule, so in production a separate administrator must own the key. The unlock step does not use the released key yet.
+
 ## File check (fallback)
 
 1. The board hashes every file of the terminal client and signs the list (the approved manifest).

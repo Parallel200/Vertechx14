@@ -197,11 +197,14 @@ def test_cleanup_continues_after_a_delete_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     arn = "arn:aws:kms:ap-south-1:123456789012:key/key-test"
+    ours = {"Tags": [{"Key": "project", "Value": "ghostpaper-18"}], "State": {"Name": "running"}}
+    other = {"Tags": [{"Key": "project", "Value": "another"}], "State": {"Name": "running"}}
+    instances = [{"InstanceId": "i-test", **ours}, {"InstanceId": "i-other", **other}]
     listings = {
-        "describe-instances": {"Reservations": [{"Instances": [{"InstanceId": "i-test"}]}]},
-        "describe-images": {"Images": [{"ImageId": "ami-test"}]},
-        "describe-snapshots": {"Snapshots": [{"SnapshotId": "snap-test"}]},
-        "describe-security-groups": {"SecurityGroups": [{"GroupId": "sg-test"}]},
+        "describe-instances": {"Reservations": [{"Instances": instances}]},
+        "describe-images": {"Images": [{"ImageId": "ami-test", **ours}, {"ImageId": "ami-other"}]},
+        "describe-snapshots": {"Snapshots": [{"SnapshotId": "snap-test", **ours}]},
+        "describe-security-groups": {"SecurityGroups": [{"GroupId": "sg-test", **ours}]},
         "describe-volumes": {"Volumes": []},
     }
     calls = []
@@ -211,7 +214,6 @@ def test_cleanup_continues_after_a_delete_fails(
         nonlocal key_state
         if operation in listings:
             assert service == "ec2"
-            assert "Name=tag:project,Values=ghostpaper-18" in args
             return listings[operation]
         if operation == "get-resources":
             assert service == "resourcegroupstaggingapi"
