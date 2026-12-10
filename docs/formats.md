@@ -384,3 +384,24 @@ exam/centres/C042/            exam.json board.pub device.key hub.key pins.json t
 | `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
 
 The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.
+
+## Release desk
+
+```sh
+python -m ghostpaper.release.desk exam/
+```
+
+The page runs on `127.0.0.1:8070`. Each holder presses **Release my share**. The time services refuse before
+`starts_at`. When three trustees and two time services have released, the page shows the 92-byte message in hex
+and the 17 words, and `shares_published` goes into `exam/board/translog.jsonl`. A reserve paper needs a new
+set of approvals for a named centre and is logged as `contingency_release`.
+
+`exam/release.json` keeps the holder names and release times, so the desk can restart. It holds no shares.
+
+Limits:
+
+- The desk has no accounts, and one computer holds every share. It shows the approval steps for one exam. In a
+  real exam, each holder would keep their share on their own computer.
+- The start time comes from this computer's clock.
+- All reserve packages share one release secret. A reserve release also fits the other centres' reserve
+  packages, which still need their own device key and PINs.
