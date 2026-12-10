@@ -86,8 +86,8 @@ def main() -> None:
                 if interactive:
                     input(f"Answer at http://{address} then press Enter here to close the exam. ")
                 else:
-                    answers = {"answers": dict.fromkeys(qids, "A")}
-                    for attempt in ("First", "Second"):
+                    for attempt, choice in (("First", "A"), ("Repeated", "A"), ("Changed", "B")):
+                        answers = {"answers": dict.fromkeys(qids, choice)}
                         status, reply = post(address, "/submit", answers)
                         result = f"accepted, sheet {reply['sheet_hash']}" if status == 200 else "rejected"
                         print(f"{attempt} submission: {result} {reply.get('detail', '')}".rstrip())

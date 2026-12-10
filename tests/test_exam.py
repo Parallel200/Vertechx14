@@ -123,6 +123,18 @@ def test_close_signs_108_bytes_and_stops_submissions(session, terminal_key, hub_
         session.submit(*signed(session, terminal_key, candidate="C042-002"))
 
 
+def test_repeating_the_stored_sheet_succeeds(session, terminal_key):
+    submission = signed(session, terminal_key)
+    session.submit(*submission)
+    session.submit(*submission)
+    record = session.close()
+    session.submit(*submission)
+    with pytest.raises(ValueError, match="already submitted"):
+        session.submit(*signed(session, terminal_key, answers={QIDS[0]: "C"}))
+    assert session.close() == record
+    assert len(session.export_upload()["sheets"]) == 1
+
+
 def test_exported_upload_matches_the_record(session, terminal_key, hub_key):
     for candidate in ("C042-002", CANDIDATE):
         session.submit(*signed(session, terminal_key, candidate=candidate))
