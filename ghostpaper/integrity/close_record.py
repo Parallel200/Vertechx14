@@ -9,6 +9,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from ghostpaper.release.shares import exam_tag
 
+# Binds the hub key's signature to this message type and format version.
+CONTEXT = b"ghostpaper/close-record/v1\x00"
+
 # Exam tag, slot, centre, number of sheets, Merkle root, Unix time; then the signature.
 BODY = Struct(">3sBHH32sI")
 SIGNATURE_SIZE = 64
@@ -33,7 +36,7 @@ def sheet_leaf(exam: str, slot: int, centre: int, candidate_id: str, sheet: byte
 
 def sign_record(record: CloseRecord, hub_key: Ed25519PrivateKey) -> bytes:
     body = BODY.pack(record.exam_tag, record.slot, record.centre, record.count, record.root, record.closed_at)
-    return body + hub_key.sign(body)
+    return body + hub_key.sign(CONTEXT + body)
 
 
 def parse_record(data: bytes) -> CloseRecord:
@@ -47,7 +50,7 @@ def verify_record(data: bytes, hub_pub: Ed25519PublicKey) -> CloseRecord:
     """Check the hub's signature and return the record's fields."""
     record = parse_record(data)
     try:
-        hub_pub.verify(data[BODY.size :], data[: BODY.size])
+        hub_pub.verify(data[BODY.size :], CONTEXT + data[: BODY.size])
     except InvalidSignature as exc:
         raise ValueError("invalid close record signature") from exc
     return record

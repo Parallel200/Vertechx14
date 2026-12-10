@@ -2,15 +2,18 @@ import ast
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from starlette.datastructures import State
 
 from ghostpaper.board.app import app as board_app
 from ghostpaper.hub.app import app as hub_app
+from ghostpaper.integrity.audit import AuditLog
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_health_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setattr(board_app.state.audit, "path", tmp_path / "audit.jsonl")
+    state = State({"hub_keys": {}, "terminal_keys": None, "audit": AuditLog(tmp_path / "audit.jsonl")})
+    monkeypatch.setattr(board_app, "state", state)
     assert TestClient(board_app).get("/health").json() == {"service": "board", "exam": "VTX14"}
     assert TestClient(hub_app).get("/health").json() == {"service": "hub", "exam": "VTX14"}
 

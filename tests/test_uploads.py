@@ -7,6 +7,7 @@ from hashlib import sha256
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
+from starlette.datastructures import State
 
 from ghostpaper.bank import make_bank
 from ghostpaper.board.app import app
@@ -75,6 +76,17 @@ def test_close_record_round_trip(upload):
     record = parse_record(data)
     assert record == verify_record(data, key.public_key())
     assert (record.slot, record.centre, record.count, record.closed_at) == (SLOT, 1, 30, CLOSE_TIME)
+
+
+def test_body_only_signature_is_rejected(upload):
+    key, data, sheets = upload
+    body = data[: BODY.size]
+    data = body + key.sign(body)
+    with pytest.raises(ValueError, match="invalid close record signature"):
+        verify_record(data, key.public_key())
+    result = verify_upload(data, sheets, {CENTRE: key.public_key()}, exam=EXAM, slots={SLOT}, audit=None)
+    assert not result.accepted
+    assert result.reason == "invalid close record signature"
 
 
 @pytest.mark.parametrize(
@@ -181,10 +193,9 @@ assert not any(name.startswith("ghostpaper.board") for name in sys.modules)
 def board(tmp_path, monkeypatch):
     """Return a board client and its audit log path. Hub keys are registered per test."""
     audit_path = tmp_path / "data" / "audit.jsonl"
-    previous_keys, previous_path = app.state.hub_keys, app.state.audit.path
-    app.state.hub_keys, app.state.audit.path = {}, audit_path
-    yield TestClient(app), audit_path
-    app.state.hub_keys, app.state.audit.path = previous_keys, previous_path
+    state = State({"hub_keys": {}, "terminal_keys": None, "audit": AuditLog(audit_path), "slots": {SLOT}})
+    monkeypatch.setattr(app, "state", state)
+    return TestClient(app), audit_path
 
 
 def test_upload_endpoint(upload, board):
@@ -207,7 +218,8 @@ def test_upload_endpoint(upload, board):
     assert [event["record_sha256"] for event in events] == [sha256(record).hexdigest()] * 2 + [None]
 
 
-def test_real_hub_export_is_accepted_until_an_answer_is_edited(board, tmp_path):
+@pytest.mark.parametrize("change", ["edit", "edit_with_keys", "re_sign", "unknown", "bad_signature_base64"])
+def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
     client, audit_path = board
     bank = make_bank(0)
     qids = [question.qid for question in bank.by_topic(0)[:9]]
@@ -228,15 +240,31 @@ def test_real_hub_export_is_accepted_until_an_answer_is_edited(board, tmp_path):
     session.close()
     export = session.export_upload()
     app.state.hub_keys = {"C042": hub_key.public_key()}
+    if change != "edit":
+        app.state.terminal_keys = dict.fromkeys(candidates, terminal_key.public_key())
 
     accepted = client.post("/uploads", json=export)
     assert (accepted.status_code, accepted.json()["accepted"]) == (200, True)
     assert (accepted.json()["centre_id"], accepted.json()["count"]) == ("C042", 2)
 
-    sheet = json.loads(b64decode(export["sheets"][0]["sheet"]))
-    sheet["answers"][qids[0]] = "B"
-    edited = json.dumps(sheet, sort_keys=True, separators=(",", ":")).encode()
-    export["sheets"][0]["sheet"] = b64encode(edited).decode()
+    item = export["sheets"][0]
+    candidate_id = item["candidate_id"]
+    reason = MISMATCH
+    if change == "unknown":
+        del app.state.terminal_keys[candidate_id]
+        reason = f"unknown candidate {candidate_id}"
+    elif change == "bad_signature_base64":
+        item["signature"] += "\n"
+        reason = f"invalid terminal signature for {candidate_id}"
+    else:
+        sheet = json.loads(b64decode(item["sheet"]))
+        sheet["answers"][qids[0]] = "B"
+        edited = json.dumps(sheet, sort_keys=True, separators=(",", ":")).encode()
+        item["sheet"] = b64encode(edited).decode()
+        if change == "re_sign":
+            item["signature"] = b64encode(terminal_key.sign(edited)).decode()
+        elif change == "edit_with_keys":
+            reason = f"invalid terminal signature for {candidate_id}"
     rejected = client.post("/uploads", json=export)
-    assert (rejected.status_code, rejected.json()["reason"]) == (422, MISMATCH)
+    assert (rejected.status_code, rejected.json()["reason"]) == (422, reason)
     assert [event["accepted"] for event in read_events(audit_path)] == [True, False]

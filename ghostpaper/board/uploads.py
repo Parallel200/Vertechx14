@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
 from ghostpaper.integrity.merkle import merkle_root
-from ghostpaper.integrity.sheets import decode_sheet
+from ghostpaper.integrity.sheets import decode_sheet, verify_sheet_signature
 from ghostpaper.release.shares import exam_tag
 
 
@@ -39,6 +39,8 @@ def _check_upload(
     hub_keys: Mapping[str, Ed25519PublicKey],
     exam: str,
     slots: Collection[int],
+    *,
+    terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
 ) -> None:
     if record.centre == 0:
         raise ValueError("close record centre number must be in 1..65535")
@@ -56,11 +58,17 @@ def _check_upload(
     sheets = {}
     for entry in entries:
         sheet_bytes, sheet = decode_sheet(entry)
-        if sheet["candidate_id"] in sheets:
+        candidate_id = sheet["candidate_id"]
+        if candidate_id in sheets:
             raise ValueError("duplicate candidate_id in uploaded sheets")
-        sheets[sheet["candidate_id"]] = sheet_bytes
         if sheet["centre"] != record.centre:
             raise ValueError("uploaded sheet centre does not match the close record")
+        if terminal_keys is not None:
+            terminal_key = terminal_keys.get(candidate_id)
+            if terminal_key is None:
+                raise ValueError(f"unknown candidate {candidate_id}")
+            verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
+        sheets[candidate_id] = sheet_bytes
     if len(sheets) != record.count:
         raise ValueError("uploaded sheet count does not match the close record")
     leaves = [sheet_leaf(exam, record.slot, record.centre, *item) for item in sorted(sheets.items())]
@@ -76,11 +84,12 @@ def verify_upload(
     exam: str,
     slots: Collection[int],
     audit: AuditLog | None,
+    terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
 ) -> UploadResult:
     parsed = None
     try:
         parsed = parse_record(record)
-        _check_upload(record, parsed, sheets, hub_keys, exam, slots)
+        _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys)
     except ValueError as exc:
         accepted, reason = False, str(exc)
     else:

@@ -153,7 +153,9 @@ not depend on the candidate's shuffle.
 
 ## Close record
 
-108 bytes, big-endian. The hub's Ed25519 key signs the first 44 bytes.
+108 bytes, big-endian. The hub's Ed25519 key signs the context string
+`b"ghostpaper/close-record/v1\x00"` followed by the first 44 bytes. The
+context binds the signature to the close record message type and format version.
 
 | Offset | Size | Field |
 | --- | --- | --- |
@@ -202,12 +204,32 @@ are base64.
 The board's `POST /uploads` accepts this object. The board decodes the record,
 looks up the hub key registered to its centre, verifies the signature, and
 checks the exam tag and slot. It then validates the sheets, checks candidate
-IDs for duplicates, and checks the centre and count before recomputing and
-comparing the Merkle root. The response has `accepted`, `reason`, `centre_id`,
+IDs for duplicates, and checks the centre. When terminal keys are configured,
+it verifies each signature over the exact decoded sheet bytes using the
+candidate's registered key. It then checks the count and compares the
+recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 `count` and `root`, with status 200 if accepted and 422 if not.
 
-The board does not check the terminal signatures, because it holds no terminal
-keys. The hub checks each one when the candidate submits.
+## Key registry
+
+At startup, the board reads the JSON file at `GHOSTPAPER_KEYS`, defaulting
+to `data/keys.json`, if present. Both maps store base64-encoded raw 32-byte
+Ed25519 public keys.
+
+```json
+{"hubs":{"C042":"..."},"terminals":{"C042-001":"..."}}
+```
+
+Hub labels use `C` followed by the centre number (1–65535), padded to at
+least three digits. Terminal keys use candidate IDs. An empty `terminals`
+map leaves terminal signature verification to the hub.
+
+```sh
+python -m ghostpaper.board.keys --registry PATH hub CENTRE_LABEL KEYFILE
+python -m ghostpaper.board.keys --registry PATH terminal CANDIDATE KEYFILE
+```
+
+`KEYFILE` contains the raw 32-byte public key.
 
 ## Audit event
 
