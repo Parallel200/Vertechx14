@@ -4,7 +4,7 @@ A hub serves a paper only to a terminal that proves it runs approved software. T
 
 ## Verified boot image
 
-`mkosi.conf` builds a minimal Fedora image that contains the terminal client and no remote-access tools or login prompt.
+`mkosi.conf` builds a minimal Fedora image that contains the exam page and no remote-access tools or login prompt.
 
 | Layer | What it does |
 |---|---|
@@ -13,7 +13,7 @@ A hub serves a paper only to a terminal that proves it runs approved software. T
 | Measured boot | The firmware and boot loader record what they start in the TPM (PCRs 4, 7, 11, 12, 13) |
 | Attestation | The hub sends a fresh 32-byte challenge. The TPM signs it together with the recorded measurements, and the hub compares them with the value the board approved and signed |
 
-The TPM key is derived inside the TPM at every boot, so the image stores no secret. In the demo the terminal's network reaches only the hub.
+The TPM key is derived inside the TPM at every boot, so the image stores no secret. The key that signs the answer sheet is made in memory at each boot and covered by the same quote, so the hub accepts sheets only from a terminal that booted the approved image. In the demo the terminal's network reaches only the hub.
 
 ### Build and run
 
@@ -33,9 +33,13 @@ uv run python scripts/demo_verified_boot.py
 
 The demo first boots the approved image once as a trusted reference, and the board signs its measurement. Then:
 
-1. The approved image receives the paper.
+1. The approved image shows the exam page and its signed answer sheet is accepted.
 2. A rebuilt image with one added line, signed with the same key, boots but the hub refuses it.
 3. The approved image with one byte changed on disk is stopped by dm-verity and never reaches the hub.
+
+The hub then closes the exam with exactly one signed sheet. The virtual machine has no screen, so the image's service runs with `--demo`: it opens the page itself, submits a blank sheet and powers off. To answer in a browser, use `uv run python -m ghostpaper.hub.exam_demo --serve`.
+
+Rebuild both images after any change in `ghostpaper/terminal/`.
 
 ### Limits
 

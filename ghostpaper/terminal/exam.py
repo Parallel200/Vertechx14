@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from ghostpaper.terminal.client import answer, post
 
 type Post = Callable[[str, str, dict[str, str]], tuple[int, dict[str, str]]]
+type Prove = Callable[[bytes], dict[str, str]]
 
 DIRECTORY = Path(__file__).resolve().parent
 PAGE = Environment(loader=FileSystemLoader(DIRECTORY / "templates"), autoescape=True).get_template(
@@ -48,9 +49,19 @@ class Answers(BaseModel):
 
 
 def create_app(
-    candidate_id: str, key: Ed25519PrivateKey, hub: str, *, directory: Path = DIRECTORY, send: Post = post
+    candidate_id: str,
+    key: Ed25519PrivateKey,
+    hub: str,
+    *,
+    directory: Path = DIRECTORY,
+    send: Post = post,
+    prove: Prove | None = None,
 ) -> FastAPI:
-    """Build the screen. `hub` is host:port and `directory` holds the measured terminal files."""
+    """Build the screen. `hub` is host:port and `directory` holds the measured terminal files.
+
+    `prove` answers the hub's challenge. By default the terminal measures its own files.
+    """
+    prove = prove or (lambda nonce: answer(candidate_id, key, nonce, directory))
     app = FastAPI(title="Ghost Paper terminal")
 
     def call(path: str, body: dict[str, str]) -> dict[str, str]:
@@ -66,7 +77,7 @@ def create_app(
     def paper() -> dict[str, Any]:
         """Pass the hub's terminal check and fetch the paper, once."""
         nonce = bytes.fromhex(call("/terminal/challenge", {"terminal_id": candidate_id})["nonce"])
-        return json.loads(call("/terminal/paper", answer(candidate_id, key, nonce, directory))["paper"])
+        return json.loads(call("/terminal/paper", prove(nonce))["paper"])
 
     @app.get("/", response_class=HTMLResponse)
     def page() -> str:

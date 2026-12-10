@@ -5,6 +5,7 @@ from base64 import b64decode
 from hashlib import sha256
 from typing import Annotated
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, StringConstraints
 
@@ -32,6 +33,7 @@ class PaperRequest(BaseModel):
     nonce: Hex32
     measurement: HexBytes  # file measurement or TPM quote, depending on the gate
     signature: HexBytes
+    signing_key: Hex32 | None = None  # answer sheet key of a verified boot, covered by the quote
 
 
 class Submission(BaseModel):
@@ -62,16 +64,20 @@ def terminal_challenge(request: ChallengeRequest) -> dict[str, str]:
 @app.post("/terminal/paper")
 def terminal_paper(request: PaperRequest) -> dict[str, str]:
     """Serve the paper only to a terminal that passes the integrity check."""
+    gate = terminal_gate()
+    session: ExamSession | None = app.state.exam
+    proof = [bytes.fromhex(field) for field in (request.nonce, request.measurement, request.signature)]
+    signing_key = bytes.fromhex(request.signing_key or "")
     try:
-        terminal_gate().check(
-            request.terminal_id,
-            bytes.fromhex(request.nonce),
-            bytes.fromhex(request.measurement),
-            bytes.fromhex(request.signature),
-        )
+        if isinstance(gate, BootGate):
+            gate.check(request.terminal_id, *proof, signing_key)
+            if session is not None:
+                public_key = Ed25519PublicKey.from_public_bytes(signing_key)
+                session.register_terminal(request.terminal_id, public_key)
+        else:
+            gate.check(request.terminal_id, *proof)
     except ValueError as exc:
         raise HTTPException(403, str(exc)) from exc
-    session: ExamSession | None = app.state.exam
     if session is not None:
         try:
             return {"paper": json.dumps(session.paper_for(request.terminal_id))}

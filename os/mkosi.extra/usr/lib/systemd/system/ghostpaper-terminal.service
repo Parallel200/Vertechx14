@@ -1,5 +1,5 @@
 [Unit]
-Description=Exam terminal client
+Description=Exam terminal (demo: submits a blank sheet, then powers off)
 Wants=network-online.target
 # The last boot phase is measured by systemd-pcrphase.service, so the quote must come after it.
 After=network-online.target systemd-pcrphase.service
@@ -9,7 +9,7 @@ FailureAction=poweroff
 [Service]
 Type=oneshot
 WorkingDirectory=/usr/lib/ghostpaper
-ExecStart=/usr/bin/python3 -B -m ghostpaper.terminal.tpm --hub 10.0.2.100:8001
+ExecStart=/usr/bin/python3 -B -m ghostpaper.terminal.image --hub 10.0.2.100:8001 --demo
 StandardOutput=journal+console
 StandardError=journal+console
 TimeoutStartSec=60

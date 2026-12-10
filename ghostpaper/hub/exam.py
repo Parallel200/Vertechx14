@@ -75,6 +75,10 @@ class ExamSession:
         finally:
             db.close()
 
+    def register_terminal(self, candidate_id: str, public_key: Ed25519PublicKey) -> None:
+        """Accept sheets signed by the key of the candidate's verified terminal, replacing any earlier key."""
+        self.terminals[candidate_id] = public_key
+
     def _terminal(self, candidate_id: str) -> Ed25519PublicKey:
         try:
             return self.terminals[candidate_id]
