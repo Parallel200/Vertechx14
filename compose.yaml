@@ -8,6 +8,8 @@ services:
   board:
     <<: *app
     command: ["ghostpaper.board.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      FORWARDED_ALLOW_IPS: 172.30.0.130  # only Caddy may say who the client is
     volumes:
       - board_data:/app/data
     healthcheck:
@@ -44,7 +46,17 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: 172.30.0.130
     restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.0/25  # the other containers; Caddy's fixed address is outside it
 
 volumes:
   board_data:
