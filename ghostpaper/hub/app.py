@@ -1,6 +1,7 @@
 """Ghost Paper hub web app."""
 
 import json
+import os
 from base64 import b64decode
 from hashlib import sha256
 from typing import Annotated
@@ -11,6 +12,7 @@ from pydantic import BaseModel, StringConstraints
 
 from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.terminals import BootGate, TerminalGate
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
 
 profile = load_profile()
@@ -18,6 +20,9 @@ app = FastAPI(title="Ghost Paper hub")
 app.state.terminal_gate = None  # TerminalGate or BootGate, set when the hub is provisioned
 app.state.paper = None  # str, set when the hub unlocks the paper
 app.state.exam = None  # ExamSession, set when the hub starts the exam; terminal ids are candidate ids
+
+translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
+app.state.translog = TransparencyLog(translog_path) if translog_path else None
 
 TerminalId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 Hex32 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -68,8 +73,10 @@ def terminal_paper(request: PaperRequest) -> dict[str, str]:
     session: ExamSession | None = app.state.exam
     proof = [bytes.fromhex(field) for field in (request.nonce, request.measurement, request.signature)]
     signing_key = bytes.fromhex(request.signing_key or "")
+    check, failure = "files", None
     try:
         if isinstance(gate, BootGate):
+            check = "boot"
             gate.check(request.terminal_id, *proof, signing_key)
             if session is not None:
                 public_key = Ed25519PublicKey.from_public_bytes(signing_key)
@@ -77,7 +84,22 @@ def terminal_paper(request: PaperRequest) -> dict[str, str]:
         else:
             gate.check(request.terminal_id, *proof)
     except ValueError as exc:
-        raise HTTPException(403, str(exc)) from exc
+        failure = exc
+    translog = getattr(app.state, "translog", None)
+    if translog is not None:
+        translog.append(
+            "attestation_result",
+            {
+                "exam": session.exam if session is not None else profile.exam.id,
+                "slot": session.slot if session is not None else None,
+                "centre": session.centre if session is not None else None,
+                "check": check,
+                "accepted": failure is None,
+                "reason": str(failure) if failure is not None else "terminal passed the check",
+            },
+        )
+    if failure is not None:
+        raise HTTPException(403, str(failure)) from failure
     if session is not None:
         try:
             return {"paper": json.dumps(session.paper_for(request.terminal_id))}

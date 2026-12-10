@@ -266,9 +266,34 @@ The transparency log stores one canonical JSON object per line with fields `seq`
 8601 timestamp, and `data` is a JSON object. Event types are `package_sealed`,
 `assignment_root`, `device_key_registered`, `package_received`, `shares_published`,
 `r_accepted`, `unlock`, `attestation_result`, `contingency_release`,
-`answers_committed`, `upload_accepted`, and `upload_rejected`. Board upload events
-carry `centre`, `count`, `root`, `record_sha256`, and `reason`. Unavailable values
-are JSON null. Set `GHOSTPAPER_TRANSLOG` to the JSON Lines path to enable board logging.
+`answers_committed`, `upload_accepted`, and `upload_rejected`.
+
+| Event | Data fields |
+|---|---|
+| `package_sealed` | `exam`, `slot`, `centre`, `version`, `package_hash` |
+| `assignment_root` | `root`, `size` |
+| `shares_published` | `exam`, `slot`, `trustees`, `time_services`, `message_sha256` |
+| `contingency_release` | `exam`, `slot`, `trustees`, `time_services`, `message_sha256`, `centre` |
+| `r_accepted` | `exam`, `slot`, `centre`, `release_hash` |
+| `unlock` | `exam`, `slot`, `centre`, `version`, `package_hash` |
+| `attestation_result` | `exam`, `slot`, `centre`, `check`, `accepted`, `reason` |
+| `answers_committed` | `exam`, `slot`, `centre`, `count`, `root`, `record_sha256` |
+| `upload_accepted`, `upload_rejected` | `centre`, `count`, `root`, `record_sha256`, `reason` |
+
+Set `GHOSTPAPER_TRANSLOG` to the JSON Lines path to enable logging on the board and
+hub. Unavailable values are JSON null. An attestation without a session uses the
+profile's exam ID and null for `slot` and `centre`. Its `check` is `files` or `boot`.
+`trustees` and `time_services` are share counts. `r_accepted` records the hub's own
+centre as soon as the release secret matches, before the PIN check.
+
+The seal, assignment, release, unlock, attestation, and close events exclude
+candidate IDs, terminal IDs, release secrets, share values, PINs, paper text,
+answers, salts, and paper IDs. Board upload reasons leave out candidate IDs too; the
+board's private audit log keeps the full reason. `release_hash` and `message_sha256`
+cover at least 128 bits of random secret material from the release or shares.
+
+`answers_committed` is written after the database commits the first close. If the
+append fails, the exam stays closed and the event must be added by hand.
 
 Leaves are SHA-256 of byte `0x00` followed by the canonical entry bytes, excluding
 the line feed. Inner nodes are SHA-256 of byte `0x01` followed by the left and

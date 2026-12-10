@@ -30,6 +30,7 @@ from ghostpaper.integrity.close_record import (
     sign_record,
     verify_record,
 )
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.release.shares import exam_tag
 from ghostpaper.terminal.exam import sign_sheet
 
@@ -388,6 +389,7 @@ def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
     if change != "edit":
         app.state.terminal_keys = dict.fromkeys(candidates, terminal_key.public_key())
 
+    app.state.translog = TransparencyLog(tmp_path / "translog.jsonl")
     accepted = client.post("/uploads", json=export)
     assert (accepted.status_code, accepted.json()["accepted"]) == (200, True)
     assert (accepted.json()["centre_id"], accepted.json()["count"]) == ("C042", 2)
@@ -412,4 +414,12 @@ def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
             reason = f"invalid terminal signature for {candidate_id}"
     rejected = client.post("/uploads", json=export)
     assert (rejected.status_code, rejected.json()["reason"]) == (422, reason)
-    assert [event["accepted"] for event in read_events(audit_path)] == [True, False]
+    events = read_events(audit_path)
+    assert [event["accepted"] for event in events] == [True, False]
+    # The private audit log names the candidate; the public log never does.
+    assert events[1]["reason"] == reason
+    public = app.state.translog.path.read_text()
+    assert json.loads(public.splitlines()[1])["data"]["reason"] == reason.split(" for ")[0].removesuffix(
+        f" {candidate_id}"
+    )
+    assert candidate_id not in public

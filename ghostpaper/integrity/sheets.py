@@ -17,6 +17,14 @@ FIELDS = {
 }
 
 
+class CandidateError(ValueError):
+    """A refusal that names a candidate. `public` is the reason without the candidate's ID."""
+
+    def __init__(self, public: str, detail: str) -> None:
+        super().__init__(detail)
+        self.public = public
+
+
 def decode_sheet(entry: object) -> tuple[bytes, dict]:
     """Return one upload entry's signed bytes and their validated fields."""
     if not isinstance(entry, dict):
@@ -52,4 +60,6 @@ def verify_sheet_signature(
     try:
         terminal_key.verify(b64decode(signature, validate=True), sheet)
     except (ValueError, InvalidSignature) as exc:
-        raise ValueError(f"invalid terminal signature for {candidate_id}") from exc
+        raise CandidateError(
+            "invalid terminal signature", f"invalid terminal signature for {candidate_id}"
+        ) from exc

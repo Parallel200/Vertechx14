@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.sealing.keys import key_id
 
 CONTEXT = Struct(">32sBII")
@@ -73,6 +74,7 @@ def seal(
     version: int,
     board_key: Ed25519PrivateKey,
     share_hashes: Mapping[str, str] | None = None,
+    translog: TransparencyLog | None = None,
 ) -> tuple[Package, Manifest]:
     if len(R) != 16:
         raise ValueError("release secret must be 16 bytes")
@@ -97,6 +99,8 @@ def seal(
         "share_hashes": dict(share_hashes or {}),
     }
     signature = board_key.sign(_json(manifest)).hex()
+    if translog is not None:
+        translog.append("package_sealed", {**context, "package_hash": manifest["package_hash"]})
     return package, {**manifest, "signature": signature}
 
 
