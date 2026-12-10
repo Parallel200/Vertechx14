@@ -222,9 +222,10 @@ are base64.
 The board's `POST /uploads` accepts this object. The board decodes the record,
 looks up the hub key registered to its centre, verifies the signature, and
 checks the exam tag and slot. It then validates the sheets, checks candidate
-IDs for duplicates, and checks the centre. When terminal keys are configured,
-it verifies each signature over the exact decoded sheet bytes using the
-candidate's registered key. It then checks the count and compares the
+IDs for duplicates, and checks the centre. It
+verifies each signature over the exact decoded sheet bytes using the
+candidate's registered key, and rejects every upload when no terminal keys are
+registered. It then checks the count and compares the
 recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 `count` and `root`, with status 200 for accepted uploads and 422 for validation failures.
 The first accepted close record wins for each exam, slot and centre.
@@ -244,8 +245,8 @@ Ed25519 public keys.
 ```
 
 Hub labels use `C` followed by the centre number (1–65535), padded to at
-least three digits. Terminal keys use candidate IDs. An empty `terminals`
-map leaves terminal signature verification to the hub.
+least three digits. Terminal keys use candidate IDs. With an empty `terminals`
+map, the board rejects every upload.
 
 ```sh
 python -m ghostpaper.board.keys --registry PATH hub CENTRE_LABEL KEYFILE
@@ -292,8 +293,8 @@ The transparency log stores one canonical JSON object per line with fields `seq`
 | `answers_committed` | `exam`, `slot`, `centre`, `count`, `root`, `record_sha256` |
 | `upload_accepted`, `upload_rejected` | `centre`, `count`, `root`, `record_sha256`, `reason` |
 
-Set `GHOSTPAPER_TRANSLOG` to the JSON Lines path to enable logging on the board and
-hub. Unavailable values are JSON null. An attestation without a session uses the
+The board logs to `data/translog.jsonl` unless `GHOSTPAPER_TRANSLOG` names another JSON
+Lines path. A hub started without a centre folder logs only when that variable is set. Unavailable values are JSON null. An attestation without a session uses the
 profile's exam ID and null for `slot` and `centre`. Its `check` is `files` or `boot`.
 `trustees` and `time_services` are share counts. `r_accepted` records the hub's own
 centre as soon as the release secret matches, before the PIN check.
@@ -405,3 +406,20 @@ Limits:
 - The start time comes from this computer's clock.
 - All reserve packages share one release secret. A reserve release also fits the other centres' reserve
   packages, which still need their own device key and PINs.
+
+## Board
+
+```sh
+python -m ghostpaper.board exam/
+```
+
+Hubs send uploads to `127.0.0.1:8000/uploads`; `--host` changes the address. The board accepts the main paper
+(slot 1) and the reserve paper (slot 2), and writes `audit.jsonl`, `accepted.sqlite` and `translog.jsonl` in
+`exam/board/`.
+
+The board page is on `127.0.0.1:8060`. It lists accepted and rejected uploads and the latest log entries. Paste
+leaked questions to see which paper they fit, which centre held it, and whether that matches the assignment
+commitment. A reserve paper can belong to several centres, so the page lists them all.
+
+Limits: the page has no accounts, so anyone using this computer can open it. The board reads the registered keys
+once, when it starts.

@@ -42,6 +42,10 @@ MISMATCH = "Merkle root mismatch: uploaded answers differ from the hub's signed 
 CONFLICT = "a different close record was already accepted for this centre and slot"
 
 
+TERMINAL = Ed25519PrivateKey.generate()
+TERMINALS = dict.fromkeys([*(f"C001-{i:03d}" for i in range(30)), "extra", "C002-000"], TERMINAL.public_key())
+
+
 def entry(**changes):
     sheet = {
         "exam": EXAM,
@@ -52,10 +56,11 @@ def entry(**changes):
         "version": 1,
         "answers": {"T00-Q0000": "A", "T00-Q0001": "D", "T00-Q0002": None},
     } | changes
+    data = json.dumps(sheet).encode()
     return {
         "candidate_id": sheet["candidate_id"],
-        "sheet": b64encode(json.dumps(sheet).encode()).decode(),
-        "signature": "abc123==",
+        "sheet": b64encode(data).decode(),
+        "signature": b64encode(TERMINAL.sign(data)).decode(),
     }
 
 
@@ -94,7 +99,9 @@ def test_body_only_signature_is_rejected(upload):
     data = body + key.sign(body)
     with pytest.raises(ValueError, match="invalid close record signature"):
         verify_record(data, key.public_key())
-    result = verify_upload(data, sheets, {CENTRE: key.public_key()}, exam=EXAM, slots={SLOT}, audit=None)
+    result = verify_upload(
+        data, sheets, {CENTRE: key.public_key()}, exam=EXAM, slots={SLOT}, audit=None, terminal_keys=TERMINALS
+    )
     assert not result.accepted
     assert result.reason == "invalid close record signature"
 
@@ -170,7 +177,9 @@ def test_verify_upload(upload, tmp_path, change, reason):
         case "relabelled":
             sheets[0]["candidate_id"] = "C001-999"
     path = tmp_path / "audit.jsonl"
-    result = verify_upload(data, sheets, keys, exam=exam, slots=slots, audit=AuditLog(path))
+    result = verify_upload(
+        data, sheets, keys, exam=exam, slots=slots, audit=AuditLog(path), terminal_keys=TERMINALS
+    )
     assert result.accepted is (reason is None)
     if reason is not None:
         assert reason in result.reason
@@ -199,7 +208,16 @@ def test_first_accepted_record_survives_restart(upload, tmp_path):
     assert not path.parent.exists()
 
     def verify(record, entries, accepted):
-        return verify_upload(record, entries, keys, exam=EXAM, slots={SLOT}, audit=None, accepted=accepted)
+        return verify_upload(
+            record,
+            entries,
+            keys,
+            exam=EXAM,
+            slots={SLOT},
+            audit=None,
+            terminal_keys=TERMINALS,
+            accepted=accepted,
+        )
 
     rejected = verify(other, sheets[:-1], store)
     assert not rejected.accepted
@@ -214,12 +232,28 @@ def test_first_accepted_record_survives_restart(upload, tmp_path):
     assert verify(data, sheets, reopened).accepted
 
 
+@pytest.mark.parametrize("terminal_keys", [None, {}])
+def test_missing_terminal_keys_reject_the_upload(upload, terminal_keys):
+    key, data, sheets = upload
+    keys = {CENTRE: key.public_key()}
+    result = verify_upload(
+        data, sheets, keys, exam=EXAM, slots={SLOT}, audit=None, terminal_keys=terminal_keys
+    )
+    assert (result.accepted, "no terminal keys are registered" in result.reason) == (False, True)
+
+
 @pytest.mark.parametrize(("slot", "centre"), [(SLOT + 1, 1), (SLOT, 2)])
 def test_accepted_records_are_independent(upload, tmp_path, slot, centre):
     key, data, sheets = upload
     store = AcceptedRecords(tmp_path / "accepted.sqlite")
     keys = {CENTRE: key.public_key(), f"C{centre:03d}": key.public_key()}
-    options = {"exam": EXAM, "slots": {SLOT, slot}, "audit": None, "accepted": store}
+    options = {
+        "exam": EXAM,
+        "slots": {SLOT, slot},
+        "audit": None,
+        "terminal_keys": TERMINALS,
+        "accepted": store,
+    }
     assert verify_upload(data, sheets, keys, **options).accepted
 
     other_sheets = [entry(candidate_id=f"C{centre:03d}-000", slot=slot, centre=centre)]
@@ -236,7 +270,9 @@ def test_only_one_concurrent_record_is_accepted(upload, tmp_path):
 
     def verify(record):
         ready.wait(timeout=10)
-        return verify_upload(record, sheets, keys, exam=EXAM, slots={SLOT}, audit=None, accepted=store)
+        return verify_upload(
+            record, sheets, keys, exam=EXAM, slots={SLOT}, audit=None, terminal_keys=TERMINALS, accepted=store
+        )
 
     with ThreadPoolExecutor(max_workers=len(records)) as pool:
         results = list(pool.map(verify, records))
@@ -260,7 +296,7 @@ def board(tmp_path, monkeypatch):
     state = State(
         {
             "hub_keys": {},
-            "terminal_keys": None,
+            "terminal_keys": TERMINALS,
             "audit": AuditLog(audit_path),
             "slots": {SLOT},
             "accepted": AcceptedRecords(audit_path.with_name("accepted.sqlite")),
@@ -364,7 +400,7 @@ def test_upload_of_1000_full_sheets_fits(board):
     assert (response.status_code, response.json()["count"]) == (200, 1000)
 
 
-@pytest.mark.parametrize("change", ["edit", "edit_with_keys", "re_sign", "unknown", "bad_signature_base64"])
+@pytest.mark.parametrize("change", ["edit", "re_sign", "unknown", "bad_signature_base64"])
 def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
     client, audit_path = board
     bank = make_bank(0)
@@ -386,8 +422,7 @@ def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
     session.close()
     export = session.export_upload()
     app.state.hub_keys = {"C042": hub_key.public_key()}
-    if change != "edit":
-        app.state.terminal_keys = dict.fromkeys(candidates, terminal_key.public_key())
+    app.state.terminal_keys = dict.fromkeys(candidates, terminal_key.public_key())
 
     app.state.translog = TransparencyLog(tmp_path / "translog.jsonl")
     accepted = client.post("/uploads", json=export)
@@ -410,7 +445,7 @@ def test_real_hub_export_is_accepted_until_changed(board, tmp_path, change):
         item["sheet"] = b64encode(edited).decode()
         if change == "re_sign":
             item["signature"] = b64encode(terminal_key.sign(edited)).decode()
-        elif change == "edit_with_keys":
+        else:
             reason = f"invalid terminal signature for {candidate_id}"
     rejected = client.post("/uploads", json=export)
     assert (rejected.status_code, rejected.json()["reason"]) == (422, reason)

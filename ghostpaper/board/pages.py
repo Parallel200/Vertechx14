@@ -1,0 +1,96 @@
+"""The board's own page: uploads, leak tracing and the log, on this computer only."""
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse
+
+from ghostpaper.attribution.confidence import attribute_leak
+from ghostpaper.attribution.matcher import LeakMatcher
+from ghostpaper.bank import Bank, make_bank
+from ghostpaper.exam_folder import BoardFolder
+from ghostpaper.integrity.audit import AuditLog, read_events
+from ghostpaper.integrity.commitment import prove, verify_assignment
+from ghostpaper.integrity.translog import TransparencyLog
+from ghostpaper.localweb import local_pages, read_form
+
+SHOWN = 20
+
+
+class LeakDesk:
+    """Match leaked text to papers, and papers to the centres they were assigned to."""
+
+    def __init__(self, board: BoardFolder, bank: Bank) -> None:
+        self.board = board
+        self.papers = {paper["paper_id"]: paper for paper in board.papers}
+        self.matcher = LeakMatcher(bank, board.papers)
+
+    def centres(self, paper_id: str) -> dict:
+        """Name a paper's centres and check a main paper against the commitment made before the exam."""
+        if paper_id in self.board.contingency:
+            return {"paper": paper_id, "reserve": True, "centres": self.board.contingency[paper_id]}
+        rows = [row for row in self.board.assignments if row["paper_id"] == paper_id]
+        commitment, committed = self.board.commitment, bool(rows)
+        for row in rows:
+            index, proof = prove(commitment, row["centre_id"])
+            salt = commitment.leaves[index][3]
+            committed &= verify_assignment(
+                commitment.root,
+                commitment.size,
+                row["centre_id"],
+                self.papers[paper_id],
+                row["version"],
+                salt,
+                index,
+                proof,
+            )
+        centres = [row["centre_id"] for row in rows]
+        return {"paper": paper_id, "reserve": False, "centres": centres, "committed": committed}
+
+    def trace(self, text: str) -> dict:
+        result = attribute_leak(self.matcher, text)
+        found = result.status == "fits"
+        return {
+            "found": found,
+            "wording": result.wording,
+            "papers": [self.centres(paper_id) for paper_id in result.papers] if found else [],
+        }
+
+
+def create_pages(
+    board: BoardFolder, *, audit: AuditLog, translog: TransparencyLog, bank: Bank | None = None
+) -> FastAPI:
+    app = FastAPI(title="Ghost Paper board page", docs_url=None, redoc_url=None, openapi_url=None)
+    templates = local_pages(app, Path(__file__).resolve().parent / "templates")
+    leaks = LeakDesk(board, bank or make_bank(0))
+
+    def page(request: Request, *, leak: str = "", trace: dict | None = None) -> HTMLResponse:
+        checks = read_events(audit.path) if audit.path.exists() else []
+        size = translog.size
+        context = {
+            "info": board.info,
+            "accepted": sum(check["accepted"] for check in checks),
+            "rejected": sum(not check["accepted"] for check in checks),
+            "checks": checks[: -SHOWN - 1 : -1],
+            "leak": leak,
+            "trace": trace,
+            "log_size": size,
+            "log_root": translog.root().hex(),
+            "events": [
+                json.loads(translog.entry(seq)) for seq in range(size - 1, max(size - SHOWN, 0) - 1, -1)
+            ],
+        }
+        return templates.TemplateResponse(request, "board.html", context)
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request) -> HTMLResponse:
+        return page(request)
+
+    @app.post("/leak", response_class=HTMLResponse)
+    def trace_leak(request: Request, form: Annotated[dict[str, str], Depends(read_form)]) -> HTMLResponse:
+        leak = form.get("leak", "").strip()
+        return page(request, leak=leak, trace=leaks.trace(leak) if leak else None)
+
+    return app
