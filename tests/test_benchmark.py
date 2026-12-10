@@ -34,6 +34,16 @@ def test_hub_serves_every_candidate(tmp_path):
     ]
 
 
+def test_whole_paper_leaks_are_traced():
+    rows = benchmark.benchmark_leaks(required=2, national=3, sizes=(90,), leaks=2)
+    assert [(row["Centre papers"], row["Wording"], row["Traced"]) for row in rows] == [
+        (2, "exact", 2),
+        (2, "reworded", 2),
+        (3, "exact", 2),
+        (3, "reworded", 2),
+    ]
+
+
 def test_results_merge_and_render(tmp_path, monkeypatch):
     monkeypatch.setitem(benchmark.PARTS, "seal", ("Sealing", lambda: [{"Centres": 5400}]))
     monkeypatch.setitem(

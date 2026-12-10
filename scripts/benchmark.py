@@ -31,6 +31,7 @@ from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
+from ghostpaper.attribution import LeakMatcher
 from ghostpaper.bank import make_bank
 from ghostpaper.exam_paper import encode_paper
 from ghostpaper.generator import GenConfig, Generator, check
@@ -537,6 +538,62 @@ def benchmark_hub(
     return rows
 
 
+def _reword(text: str) -> str:
+    """Change the opening words and drop the topic and item labels, as someone retyping a question might."""
+    body = text.split("] ", 1)[1].rsplit(" (item", 1)[0]
+    return "Work out the " + body.split(" the ", 1)[1]
+
+
+def benchmark_leaks(
+    required: int = REQUIRED, national: int = NATIONAL, sizes: tuple[int, ...] = (5, 20, 90), leaks: int = 100
+) -> list[Row]:
+    """Match leaks made from random questions of one centre paper against every paper, one process.
+
+    A leak counts as traced when the right paper explains more of its questions than any other paper.
+    It is tied when several papers explain it equally well, and wrong when another paper explains more.
+    Reworded leaks have a new opening and no topic or item label, but keep the numbers.
+    """
+    profile = load_profile()
+    bank = make_bank(0, profile)
+    with mp.get_context("fork").Pool(2) as pool:
+        builds = pool.map(_build_papers, [(required, 3, 0), (national, 6, 0)], chunksize=1)
+    rows = []
+    for papers, _ in builds:
+        start = time.perf_counter()
+        matcher = LeakMatcher(bank, papers)
+        setup = time.perf_counter() - start
+        centre_papers = [paper for paper in papers if paper["kind"] == "main"]
+        for wording, rewrite in (("exact", str), ("reworded", _reword)):
+            for size in sizes:
+                rng = random.Random(size)  # noqa: S311 - reproducible synthetic leaks
+                times, traced, wrong = [], 0, 0
+                for _ in range(leaks):
+                    paper = rng.choice(centre_papers)
+                    leak = [rewrite(bank.get(qid).text) for qid in rng.sample(paper["qids"], size)]
+                    start = time.perf_counter()
+                    report = matcher.match_leak(leak)
+                    times.append((time.perf_counter() - start) * 1000)
+                    if report.best_count > report.next_best_count:
+                        traced += report.best == paper["paper_id"]
+                        wrong += report.best != paper["paper_id"]
+                p50, p95 = percentiles(times)
+                rows.append(
+                    {
+                        "Centre papers": len(centre_papers),
+                        "Wording": wording,
+                        "Questions leaked": size,
+                        "Leaks": leaks,
+                        "Traced": traced,
+                        "Tied": leaks - traced - wrong,
+                        "Wrong": wrong,
+                        "p50 ms": round(p50, 1),
+                        "p95 ms": round(p95, 1),
+                        "Setup seconds": round(setup, 2),
+                    }
+                )
+    return rows
+
+
 PARTS: dict[str, tuple[str, Callable[[], list[Row]]]] = {
     "seal": ("Sealing packages", benchmark_seal),
     "release": ("One release message for every centre", benchmark_release),
@@ -544,6 +601,7 @@ PARTS: dict[str, tuple[str, Callable[[], list[Row]]]] = {
     "papers": ("Generating papers", benchmark_papers),
     "records": ("Closing the exam", benchmark_records),
     "hub": ("One hub under load", benchmark_hub),
+    "leaks": ("Tracing leaks", benchmark_leaks),
 }
 
 
