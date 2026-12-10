@@ -83,3 +83,47 @@ The example shows the first question of a shuffled copy.
   "answers": ["B"]
 }
 ```
+
+## Assignment commitment
+
+Publish the Merkle root and tree size before exam day. Each centre
+assignment contributes one leaf in ascending `centre_id` order.
+Contingency papers follow in ascending `paper_id` order, with labels
+`contingency-{paper_id}` and version 1.
+
+Each entry contains these fields in order.
+
+| Field | Encoding |
+| --- | --- |
+| Label length | Unsigned 2-byte big-endian count of UTF-8 bytes |
+| Label | UTF-8 centre ID or contingency label |
+| Paper hash | 32-byte SHA-256 digest of the entire paper as canonical JSON |
+| Assignment version | Unsigned 4-byte big-endian integer |
+| Salt | 32 random bytes, generated separately for each leaf |
+
+Canonical JSON uses sorted keys, compact separators, and UTF-8 encoding
+with non-ASCII characters preserved. For example, the assignment for
+`C001` at version 1 begins with the hex bytes `0004 43303031`,
+followed by the paper hash, `00000001`, and the salt.
+
+Leaves use `SHA-256(0x00 || entry)` and internal nodes use
+`SHA-256(0x01 || left_hash || right_hash)`. The distinct prefixes
+separate the two hash domains. Following
+[RFC 9162 §2.1](https://www.rfc-editor.org/rfc/rfc9162.html#section-2.1),
+the empty tree hashes the empty byte string, a one-entry tree uses its
+leaf hash, and a larger tree splits at the largest power of two strictly
+smaller than its size. Inclusion proofs list sibling hashes from the
+leaf towards the root, and leaf indices start at zero. Verify proofs
+against both the root and the size from the published record.
+
+The public JSON contains the hex root and integer size. For example, the
+empty tree has this public record.
+
+```json
+{"root":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}
+```
+
+The private JSON also stores `labels` and a parallel `leaves` array.
+Each leaf record contains `paper_id`, hex `paper_hash`, integer `version`,
+and hex `salt`. Keep this file private. The secret salts prevent someone
+from brute-forcing which centre got which paper from the public root.
