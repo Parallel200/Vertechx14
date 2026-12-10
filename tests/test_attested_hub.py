@@ -266,6 +266,8 @@ def test_demo_checks_all_cases_without_disclosing_error_text(
                 "key_id": "key-test",
                 "wrapped_device_key": b64encode(b"wrapped").decode("ascii"),
                 "device_key_id": "device-test",
+                "ghostpaper-hub": approved,
+                "ghostpaper-hub-modified": modified,
             }
         )
     )
@@ -289,9 +291,7 @@ def test_demo_checks_all_cases_without_disclosing_error_text(
 
     monkeypatch.setattr(demo_kms_release, "_hub_request", hub_request)
     monkeypatch.setattr(demo_kms_release, "decrypt", decrypt)
-    monkeypatch.setattr(
-        sys, "argv", ["demo", "--approved", approved, "--modified", modified, "--state", str(state)]
-    )
+    monkeypatch.setattr(sys, "argv", ["demo", "--state", str(state)])
     assert demo_kms_release.main() == 0
     assert docs == [approved.encode(), modified.encode(), None]
     assert capsys.readouterr().out.splitlines() == [

@@ -63,19 +63,18 @@ def _check(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--approved", required=True, metavar="IP:PORT")
-    parser.add_argument("--modified", required=True, metavar="IP:PORT")
     parser.add_argument(
         "--state",
         type=Path,
         required=True,
-        help="JSON with key_id, base64 wrapped_device_key and device_key_id",
+        help="file written by nitro_aws.py deploy",
     )
     args = parser.parse_args()
     try:
         state = json.loads(args.state.read_text())
         key = state["key_id"]
         expected_id = state["device_key_id"]
+        approved, modified = state["ghostpaper-hub"], state["ghostpaper-hub-modified"]
         ciphertext = b64decode(state["wrapped_device_key"], validate=True)
         if not isinstance(key, str) or not isinstance(expected_id, str):
             raise ValueError("invalid state fields")
@@ -84,8 +83,8 @@ def main() -> int:
         return 1
 
     results = (
-        _check("Approved hub", key, ciphertext, args.approved, expected_id),
-        _check("Modified hub", key, ciphertext, args.modified),
+        _check("Approved hub", key, ciphertext, approved, expected_id),
+        _check("Modified hub", key, ciphertext, modified),
         _check("Decrypt without attestation", key, ciphertext),
     )
     return int(not all(results))

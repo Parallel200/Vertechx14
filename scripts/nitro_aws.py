@@ -16,6 +16,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, BinaryIO
 
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+from ghostpaper.sealing.keys import key_id
+
 TAG_KEY = "project"
 TAG_VALUE = "ghostpaper-18"
 TAG = f"Key={TAG_KEY},Value={TAG_VALUE}"
@@ -24,6 +28,9 @@ GIB = 1024**3
 BLOCK_SIZE = 512 * 1024
 ZERO_BLOCK = bytes(BLOCK_SIZE)
 WORKERS = 16
+OS = Path(__file__).resolve().parent.parent / "os"
+IMAGES = OS / "mkosi.output"
+PCR_TOOL = OS / "nitro" / "usr" / "bin" / "nitro-tpm-pcr-compute"
 PENDING_KEY_STATES = {"PendingDeletion", "PendingReplicaDeletion"}
 
 
@@ -379,10 +386,43 @@ def cleanup() -> int:
     return status()
 
 
+def measure(uki: Path) -> dict[str, str]:
+    """Compute the boot measurements EC2 will report for a unified kernel image."""
+    result = subprocess.run([PCR_TOOL, "--image", uki], capture_output=True, text=True, check=True)  # noqa: S603
+    return json.loads(result.stdout)["Measurements"]
+
+
+def deploy(cidr: str, state: Path) -> None:
+    """Create the key, both images and both hubs, and write what the demo needs to `state`."""
+    pcrs = measure(IMAGES / "ghostpaper-hub.efi")
+    device = X25519PrivateKey.generate()
+    key = create_key(pcrs["PCR4"], pcrs["PCR12"])
+    details = {
+        "key_id": key,
+        "wrapped_device_key": b64encode(encrypt(key, device.private_bytes_raw())).decode("ascii"),
+        "device_key_id": key_id(device.public_key().public_bytes_raw()).hex(),
+    }
+    group = create_security_group(cidr)
+    for name in ("ghostpaper-hub", "ghostpaper-hub-modified"):
+        print(f"{name}: uploading", flush=True)
+        ami = register_image(upload_snapshot(IMAGES / f"{name}.raw"), f"{name}-{int(time.time())}")
+        details[name] = f"{public_ip(launch(ami, group))}:8080"
+        print(f"{name}: launched", flush=True)
+        state.write_text(json.dumps(details))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("cleanup", "status"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("deploy", help="create everything (costs money until cleanup)")
+    create.add_argument("--cidr", required=True, help="your public IPv4 address as a /32")
+    create.add_argument("--state", type=Path, required=True, help="file to write for demo_kms_release.py")
+    commands.add_parser("cleanup", help="delete everything with our tag")
+    commands.add_parser("status", help="list what still exists")
     args = parser.parse_args()
+    if args.command == "deploy":
+        deploy(args.cidr, args.state)
+        return 0
     return cleanup() if args.command == "cleanup" else status()
 
 
