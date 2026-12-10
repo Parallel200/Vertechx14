@@ -4,14 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Exam not ready</title>
-<style>
-  body { font: 1.05rem/1.5 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1rem; }
-  button { font: inherit; padding: .6rem 1.5rem; }
-</style>
+<link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<h1>The exam is not ready</h1>
-<p>The hub replied: {{ reason }}.</p>
-<button onclick="location.reload()">Try again</button>
+<body class="student-page">
+<header class="site-header">
+  <div class="wrap header-inner">
+    <span class="brand">Ghost Paper · Exam</span>
+    <span class="header-context">Candidate {{ candidate_id }}</span>
+  </div>
+</header>
+<main class="wrap">
+  <section class="state-waiting">
+    <h1>The exam is not ready</h1>
+    <p>{{ reason }}</p>
+    <button class="primary" onclick="location.reload()">Try again</button>
+  </section>
+</main>
 </body>
 </html>

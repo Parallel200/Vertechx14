@@ -117,7 +117,7 @@ Before it opens the page, the window checks from its own process that it is not 
 
 ## File check (fallback)
 
-1. The board hashes every file of the terminal client and signs the list (the approved manifest).
+1. The board hashes every file of the terminal client and signs the list (the approved manifest). The terminal stylesheet is measured too. After changing `ghostpaper/demo/static/demo.css`, copy it to `ghostpaper/terminal/static/style.css` and rebuild the image.
 2. The hub sends a registered terminal a fresh 32-byte challenge. It works once and expires after 60 seconds.
 3. The terminal hashes its own files and signs the challenge together with that measurement, using its registered key.
 4. The hub checks the challenge, the signature and the measurement, and refuses the paper if any of them is wrong.

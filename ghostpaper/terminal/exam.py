@@ -16,7 +16,7 @@ from typing import Any
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
 
@@ -63,6 +63,11 @@ def create_app(
     """
     prove = prove or (lambda nonce: answer(candidate_id, key, nonce, directory))
     app = FastAPI(title="Ghost Paper terminal")
+    stylesheet = (directory / "static" / "style.css").read_bytes()
+
+    @app.get("/style.css")
+    def style() -> Response:
+        return Response(stylesheet, media_type="text/css")
 
     def call(path: str, body: dict[str, str]) -> dict[str, str]:
         try:
@@ -92,7 +97,7 @@ def create_app(
         except HTTPException as exc:  # for example, before the hub starts the exam
             if "text/html" not in request.headers.get("accept", ""):
                 raise
-            return HTMLResponse(WAITING.render(reason=exc.detail), exc.status_code)
+            return HTMLResponse(WAITING.render(candidate_id=candidate_id, reason=exc.detail), exc.status_code)
 
     @app.post("/submit")
     def submit(body: Answers) -> dict[str, str]:
