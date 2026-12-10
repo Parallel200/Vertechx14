@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ paper.exam }} exam</title>
+<style>
+  body { font: 1.05rem/1.5 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1rem; }
+  header { border-bottom: 2px solid; margin-bottom: 1.5rem; }
+  fieldset { border: 1px solid #767676; border-radius: .4rem; margin: 0 0 1.25rem; padding: 1rem; }
+  legend { font-weight: 600; }
+  label { display: block; padding: .35rem 0; cursor: pointer; }
+  button { font: inherit; padding: .6rem 1.5rem; }
+  #status { font-weight: 600; min-height: 1.5rem; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ paper.exam }}</h1>
+  <p>Candidate {{ paper.candidate_id }} · Centre {{ paper.centre }} · {{ paper.questions | length }} questions</p>
+</header>
+<form id="exam">
+  {% for question in paper.questions %}
+  <fieldset>
+    <legend>Question {{ loop.index }}</legend>
+    <p>{{ question.text }}</p>
+    {% for option in question.options %}
+    <label>
+      <input type="radio" name="{{ question.qid }}" value="{{ option.choice }}">
+      {{ "ABCD"[loop.index0] }}. {{ option.text }}
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <button>Submit final answers</button>
+</form>
+<p id="status" role="status"></p>
+<script>
+  const form = document.getElementById("exam");
+  const status = document.getElementById("status");
+  const button = form.querySelector("button");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!confirm("Submit your final answers? You can submit only once.")) return;
+    const answers = Object.fromEntries(new FormData(form));
+    button.disabled = true;
+    try {
+      const response = await fetch("/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail);
+      form.hidden = true;
+      status.textContent = `Submitted and signed. Sheet hash: ${result.sheet_hash}`;
+    } catch (error) {
+      status.textContent = `Not submitted: ${error.message}`;
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

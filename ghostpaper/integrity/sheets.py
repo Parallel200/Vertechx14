@@ -1,26 +1,43 @@
-"""Validation and Merkle commitments for final answer sheets."""
+"""Validation of uploaded final answer sheets."""
 
-from ghostpaper.integrity.canonical import canonical_json
-from ghostpaper.integrity.merkle import merkle_root
+import json
+from base64 import b64decode
+
+FIELDS = {
+    "exam": str,
+    "slot": int,
+    "centre": int,
+    "candidate_id": str,
+    "paper_id": str,
+    "version": int,
+    "answers": dict,
+}
 
 
-def validate_sheet(sheet: object) -> None:
+def decode_sheet(entry: object) -> tuple[bytes, dict]:
+    """Return one upload entry's signed bytes and their validated fields."""
+    if not isinstance(entry, dict):
+        raise ValueError("sheet must be an object")
+    for name in ("candidate_id", "sheet", "signature"):
+        if not isinstance(entry.get(name), str):
+            raise ValueError(f"sheet entry {name} must be a string")
+    try:
+        data = b64decode(entry["sheet"], validate=True)
+    except ValueError as exc:
+        raise ValueError("sheet must be valid base64") from exc
+    try:
+        sheet = json.loads(data)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("sheet must be valid JSON") from exc
     if not isinstance(sheet, dict):
         raise ValueError("sheet must be an object")
-    for field, expected_type in (
-        ("candidate_id", str),
-        ("centre_id", str),
-        ("paper_id", str),
-        ("version", int),
-        ("answers", list),
-    ):
-        if field not in sheet:
-            raise ValueError(f"sheet is missing {field}")
-        if type(sheet[field]) is not expected_type:
-            raise ValueError(f"sheet {field} must be a {expected_type.__name__}")
-    if any(answer is not None and answer not in ("A", "B", "C", "D") for answer in sheet["answers"]):
+    for name, expected_type in FIELDS.items():
+        if name not in sheet:
+            raise ValueError(f"sheet is missing {name}")
+        if type(sheet[name]) is not expected_type:
+            raise ValueError(f"sheet {name} must be a {expected_type.__name__}")
+    if sheet["candidate_id"] != entry["candidate_id"]:
+        raise ValueError("sheet candidate_id does not match its upload entry")
+    if any(answer is not None and answer not in ("A", "B", "C", "D") for answer in sheet["answers"].values()):
         raise ValueError("sheet answers must be A, B, C, D, or null")
-
-
-def sheet_root(sheets: list[dict]) -> bytes:
-    return merkle_root([canonical_json(sheet) for sheet in sorted(sheets, key=lambda s: s["candidate_id"])])
+    return data, sheet

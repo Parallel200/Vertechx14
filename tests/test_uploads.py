@@ -1,17 +1,30 @@
-import base64
+import json
 import subprocess
 import sys
+from base64 import b64decode, b64encode
 from hashlib import sha256
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
+from ghostpaper.bank import make_bank
 from ghostpaper.board.app import app
 from ghostpaper.board.uploads import verify_upload
+from ghostpaper.exam_paper import encode_paper
+from ghostpaper.hub.exam import ExamSession
+from ghostpaper.integrity import merkle_root
 from ghostpaper.integrity.audit import AuditLog, read_events
-from ghostpaper.integrity.close_record import parse_close_record, sign_close_record
-from ghostpaper.integrity.sheets import sheet_root
+from ghostpaper.integrity.close_record import (
+    BODY,
+    CloseRecord,
+    parse_record,
+    sheet_leaf,
+    sign_record,
+    verify_record,
+)
+from ghostpaper.release.shares import exam_tag
+from ghostpaper.terminal.exam import sign_sheet
 
 EXAM = "VTX14"
 SLOT = 1
@@ -20,34 +33,48 @@ CLOSE_TIME = 1796904000
 MISMATCH = "Merkle root mismatch: uploaded answers differ from the hub's signed close record"
 
 
+def entry(**changes):
+    sheet = {
+        "exam": EXAM,
+        "slot": SLOT,
+        "centre": 1,
+        "candidate_id": "C001-000",
+        "paper_id": "P0001",
+        "version": 1,
+        "answers": {"T00-Q0000": "A", "T00-Q0001": "D", "T00-Q0002": None},
+    } | changes
+    return {
+        "candidate_id": sheet["candidate_id"],
+        "sheet": b64encode(json.dumps(sheet).encode()).decode(),
+        "signature": "abc123==",
+    }
+
+
+def edit(item, **changes):
+    """Return the entry with some sheet fields changed after signing."""
+    return entry(**(json.loads(b64decode(item["sheet"])) | changes))
+
+
+def sign(key, sheets):
+    leaves = [sheet_leaf(EXAM, SLOT, 1, item["candidate_id"], b64decode(item["sheet"])) for item in sheets]
+    return sign_record(
+        CloseRecord(exam_tag(EXAM), SLOT, 1, len(sheets), merkle_root(leaves), CLOSE_TIME), key
+    )
+
+
 @pytest.fixture
 def upload():
     key = Ed25519PrivateKey.generate()
-    sheets = [
-        {
-            "candidate_id": f"C001-{i:03d}",
-            "centre_id": CENTRE,
-            "paper_id": "P0001",
-            "version": 1,
-            "answers": ["A", "D", None],
-            "terminal_signature": "abc123",
-        }
-        for i in range(30)
-    ]
-    record = sign_close_record(
-        key, exam=EXAM, slot=SLOT, centre_id=CENTRE, count=30, close_time=CLOSE_TIME, root=sheet_root(sheets)
-    )
-    return key, record, sheets
+    sheets = [entry(candidate_id=f"C001-{i:03d}") for i in range(30)]
+    return key, sign(key, sheets), sheets
 
 
 def test_close_record_round_trip(upload):
-    _, data, sheets = upload
+    key, data, _ = upload
     assert len(data) == 108
-    record = parse_close_record(data)
-    assert record.body + record.signature == data
-    assert len(record.body) == 44
-    assert (record.slot, record.centre, record.count, record.close_time) == (SLOT, 1, 30, CLOSE_TIME)
-    assert record.root == sheet_root(sheets)
+    record = parse_record(data)
+    assert record == verify_record(data, key.public_key())
+    assert (record.slot, record.centre, record.count, record.closed_at) == (SLOT, 1, 30, CLOSE_TIME)
 
 
 @pytest.mark.parametrize(
@@ -62,39 +89,33 @@ def test_close_record_round_trip(upload):
         ("unregistered", "unregistered centre"),
         ("wrong_exam", "exam"),
         ("wrong_slot", "slot"),
-        ("truncated", "exactly 108 bytes"),
+        ("truncated", "108 bytes"),
         ("different_context", "signature"),
         ("zero_centre", "centre number"),
-        ("wrong_centre", "centre_id"),
+        ("wrong_centre", "centre does not match"),
         ("duplicate", "duplicate candidate_id"),
         ("invalid_answer", "must be A, B, C, D, or null"),
-        ("bad_extra", "encodable as canonical JSON"),
-        ("no_context", "signature"),
+        ("missing_field", "missing version"),
+        ("bad_json", "valid JSON"),
+        ("bad_base64", "valid base64"),
+        ("relabelled", "does not match its upload entry"),
     ],
 )
 def test_verify_upload(upload, tmp_path, change, reason):
     key, data, sheets = upload
     keys = {CENTRE: key.public_key()}
-    exam, slot = EXAM, SLOT
+    exam, slots = EXAM, {SLOT}
     match change:
         case "reorder":
             sheets.reverse()
         case "edit":
-            sheets[0]["answers"][0] = "B"
+            sheets[0] = edit(sheets[0], answers={"T00-Q0000": "B", "T00-Q0001": "D", "T00-Q0002": None})
         case "drop":
             sheets.pop()
         case "add":
-            sheets.append({**sheets[0], "candidate_id": "extra"})
+            sheets.append(entry(candidate_id="extra"))
         case "forged":
-            data = sign_close_record(
-                Ed25519PrivateKey.generate(),
-                exam=exam,
-                slot=slot,
-                centre_id=CENTRE,
-                count=len(sheets),
-                close_time=CLOSE_TIME,
-                root=sheet_root(sheets),
-            )
+            data = sign(Ed25519PrivateKey.generate(), sheets)
         case "wrong_registered_key":
             keys = {CENTRE: Ed25519PrivateKey.generate().public_key(), "C002": key.public_key()}
         case "unregistered":
@@ -102,27 +123,32 @@ def test_verify_upload(upload, tmp_path, change, reason):
         case "wrong_exam":
             exam = "OTHER"
         case "wrong_slot":
-            slot += 1
+            slots = {SLOT + 1}
         case "truncated":
             data = data[:-1]
         case "different_context":
-            body = parse_close_record(data).body
-            data = body + key.sign(b"ghostpaper/close-record/v2\x00" + body)
+            body = data[: BODY.size]
+            data = body + key.sign(b"another message type" + body)
         case "zero_centre":
             data = data[:4] + b"\x00\x00" + data[6:]
         case "wrong_centre":
-            sheets[0]["centre_id"] = "C002"
+            sheets[0] = edit(sheets[0], centre=2)
         case "duplicate":
-            sheets[1]["candidate_id"] = sheets[0]["candidate_id"]
+            sheets[1] = sheets[0]
         case "invalid_answer":
-            sheets[0]["answers"][0] = "E"
-        case "bad_extra":
-            sheets[0]["extra"] = object()
-        case "no_context":
-            body = parse_close_record(data).body
-            data = body + key.sign(body)
+            sheets[0] = edit(sheets[0], answers={"T00-Q0000": "E"})
+        case "missing_field":
+            fields = json.loads(b64decode(sheets[0]["sheet"]))
+            del fields["version"]
+            sheets[0]["sheet"] = b64encode(json.dumps(fields).encode()).decode()
+        case "bad_json":
+            sheets[0]["sheet"] = b64encode(b"{").decode()
+        case "bad_base64":
+            sheets[0]["sheet"] = "%%%"
+        case "relabelled":
+            sheets[0]["candidate_id"] = "C001-999"
     path = tmp_path / "audit.jsonl"
-    result = verify_upload(data, sheets, keys, exam=exam, slot=slot, audit=AuditLog(path))
+    result = verify_upload(data, sheets, keys, exam=exam, slots=slots, audit=AuditLog(path))
     assert result.accepted is (reason is None)
     if reason is not None:
         assert reason in result.reason
@@ -142,55 +168,75 @@ def test_verify_upload(upload, tmp_path, change, reason):
     assert event["time"].endswith("+00:00")
 
 
-def test_shared_module_can_sign_without_board():
-    subprocess.run(  # noqa: S603
-        [
-            sys.executable,
-            "-c",
-            """
+def test_shared_modules_do_not_load_board_code():
+    code = """
 import sys
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from ghostpaper.integrity.close_record import sign_close_record
-from ghostpaper.integrity.sheets import sheet_root
-
-assert len(sign_close_record(
-    Ed25519PrivateKey.generate(), exam="VTX14", slot=1, centre_id="C001", count=0,
-    close_time=0, root=sheet_root([]),
-)) == 108
+import ghostpaper.hub.exam, ghostpaper.integrity.close_record, ghostpaper.integrity.sheets
 assert not any(name.startswith("ghostpaper.board") for name in sys.modules)
-""",
-        ],
-        check=True,
-    )
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
 
 
-def test_upload_endpoint(upload, tmp_path, monkeypatch):
-    key, record, sheets = upload
+@pytest.fixture
+def board(tmp_path, monkeypatch):
+    """Return a board client and its audit log path. Hub keys are registered per test."""
     audit_path = tmp_path / "data" / "audit.jsonl"
-    monkeypatch.setattr(app.state, "hub_keys", {CENTRE: key.public_key()})
-    monkeypatch.setattr(app.state.audit, "path", audit_path)
-    client = TestClient(app)
-    body = {"close_record": base64.b64encode(record).decode(), "sheets": sheets, "slot": SLOT}
+    previous_keys, previous_path = app.state.hub_keys, app.state.audit.path
+    app.state.hub_keys, app.state.audit.path = {}, audit_path
+    yield TestClient(app), audit_path
+    app.state.hub_keys, app.state.audit.path = previous_keys, previous_path
+
+
+def test_upload_endpoint(upload, board):
+    key, record, sheets = upload
+    client, audit_path = board
+    app.state.hub_keys = {CENTRE: key.public_key()}
+    body = {"close_record": b64encode(record).decode(), "sheets": sheets}
     accepted = client.post("/uploads", json=body)
     assert accepted.status_code == 200
     assert accepted.json()["accepted"] is True
 
-    sheets[0]["answers"][0] = "B"
-    edited = client.post("/uploads", json=body)
-    assert edited.status_code == 422
-    assert edited.json()["accepted"] is False
-    assert edited.json()["reason"] == MISMATCH
-    assert [(event["event"], event["accepted"]) for event in read_events(audit_path)] == [
-        ("upload_check", True),
-        ("upload_check", False),
-    ]
-
-    bad_shape = client.post("/uploads", json={**body, "slot": True})
+    bad_shape = client.post("/uploads", json={**body, "sheets": {}})
     assert bad_shape.status_code == 422
-    assert "integer slot" in bad_shape.json()["reason"]
+    assert "sheets list" in bad_shape.json()["reason"]
     bad_base64 = client.post("/uploads", json={**body, "close_record": "%%%"})
     assert bad_base64.status_code == 422
     assert "valid base64" in bad_base64.json()["reason"]
     events = read_events(audit_path)
-    assert [event["accepted"] for event in events] == [True, False, False, False]
-    assert [event["record_sha256"] for event in events] == [sha256(record).hexdigest()] * 3 + [None]
+    assert [event["accepted"] for event in events] == [True, False, False]
+    assert [event["record_sha256"] for event in events] == [sha256(record).hexdigest()] * 2 + [None]
+
+
+def test_real_hub_export_is_accepted_until_an_answer_is_edited(board, tmp_path):
+    client, audit_path = board
+    bank = make_bank(0)
+    qids = [question.qid for question in bank.by_topic(0)[:9]]
+    terminal_key, hub_key = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    candidates = ["C042-001", "C042-002"]
+    session = ExamSession(
+        tmp_path / "answers.sqlite",
+        exam=EXAM,
+        slot=SLOT,
+        centre=42,
+        paper=encode_paper(bank, "P0042", 1, qids),
+        terminals=dict.fromkeys(candidates, terminal_key.public_key()),
+        hub_key=hub_key,
+    )
+    for candidate in candidates:
+        signed = sign_sheet(session.paper_for(candidate), dict.fromkeys(qids, "A"), terminal_key)
+        session.submit(candidate, b64decode(signed["sheet"]), b64decode(signed["signature"]))
+    session.close()
+    export = session.export_upload()
+    app.state.hub_keys = {"C042": hub_key.public_key()}
+
+    accepted = client.post("/uploads", json=export)
+    assert (accepted.status_code, accepted.json()["accepted"]) == (200, True)
+    assert (accepted.json()["centre_id"], accepted.json()["count"]) == ("C042", 2)
+
+    sheet = json.loads(b64decode(export["sheets"][0]["sheet"]))
+    sheet["answers"][qids[0]] = "B"
+    edited = json.dumps(sheet, sort_keys=True, separators=(",", ":")).encode()
+    export["sheets"][0]["sheet"] = b64encode(edited).decode()
+    rejected = client.post("/uploads", json=export)
+    assert (rejected.status_code, rejected.json()["reason"]) == (422, MISMATCH)
+    assert [event["accepted"] for event in read_events(audit_path)] == [True, False]

@@ -25,7 +25,7 @@ uv run uvicorn ghostpaper.hub.app:app --port 8001     # hub (exam centre)
 | `ghostpaper/attribution/` | Leak matching, confidence/abstention, leak simulator |
 | `ghostpaper/board/` | Board web app (exam authority side) |
 | `ghostpaper/hub/` | Hub web app (centre side); never imports board code |
-| `ghostpaper/terminal/` | Exam terminal client: measures its own files and answers the hub's challenge |
+| `ghostpaper/terminal/` | Exam terminal: answers the hub's integrity challenge, shows the paper and signs the final sheet |
 | `deploy/` | Docker Compose and Terraform |
 | `os/` | Terminal OS image |
 | `docs/` | Data formats, architecture notes and [benchmark results](docs/benchmark.md) |

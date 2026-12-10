@@ -14,7 +14,8 @@ from ghostpaper.profile import load_profile
 
 profile = load_profile()
 app = FastAPI(title="Ghost Paper board")
-app.state.hub_keys = {}
+app.state.hub_keys = {}  # centre id -> hub Ed25519 public key
+app.state.slots = {1}  # exam slots whose uploads are accepted
 app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.jsonl"))
 
 
@@ -45,15 +46,15 @@ async def uploads(request: Request) -> JSONResponse:
         record = b64decode(body["close_record"], validate=True)
     except ValueError:
         return _reject_upload("close_record must be valid base64")
-    if type(body.get("slot")) is not int or not isinstance(body.get("sheets"), list):
-        return _reject_upload("request body must contain an integer slot and a sheets list", record)
+    if not isinstance(body.get("sheets"), list):
+        return _reject_upload("request body must contain a sheets list", record)
     result = await run_in_threadpool(
         verify_upload,
         record,
         body["sheets"],
         app.state.hub_keys,
         exam=profile.exam.id,
-        slot=body["slot"],
+        slots=app.state.slots,
         audit=app.state.audit,
     )
     return _upload_response(result)
