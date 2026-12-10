@@ -127,3 +127,76 @@ The private JSON also stores `labels` and a parallel `leaves` array.
 Each leaf record contains `paper_id`, hex `paper_hash`, integer `version`,
 and hex `salt`. Keep this file private. The secret salts prevent someone
 from brute-forcing which centre got which paper from the public root.
+
+## Answer sheet
+
+A final answer sheet has string fields `candidate_id`, `centre_id`, and
+`paper_id`, an integer assignment `version`, and an `answers` array in
+displayed question order. Each answer is `"A"`, `"B"`, `"C"`, `"D"`, or
+`null` for an unanswered question.
+
+```json
+{"candidate_id":"C001-001","centre_id":"C001","paper_id":"P0001","version":1,"answers":["B",null,"A"]}
+```
+
+Sort sheets by ascending `candidate_id` and use the canonical JSON of each
+complete sheet as an entry in the same Merkle tree format as the assignment
+commitment. Extra fields, such as a terminal signature, are included as
+provided in the canonical JSON.
+
+## Close record
+
+The hub signs a 108-byte record at close. All integers are unsigned and
+big-endian. Centre numbers range from 1 to 65535 and are rendered as
+`C` followed by at least three digits, for example `C001`.
+
+| Offset | Bytes | Field |
+| --- | --- | --- |
+| 0 | 3 | Exam tag from `exam_tag(exam)` |
+| 3 | 1 | Exam slot |
+| 4 | 2 | Centre number |
+| 6 | 2 | Candidate count |
+| 8 | 4 | Close time in Unix seconds |
+| 12 | 32 | Merkle root of the final answer sheets |
+| 44 | 64 | Ed25519 signature |
+
+The signature covers the bytes of `b"ghostpaper/close-record/v1\x00"`
+followed by the 44-byte record body. The format version lives only in the
+signing context. A signature made with another version's context fails
+verification.
+
+The following example is 108 bytes, encoded as 216 hex digits across three
+lines. It describes exam `VTX14`, slot 1, centre `C001`, and zero sheets.
+
+```text
+40a0f501000100006b1a9440e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+5c974e7e8cddacef83ed5417b27e587167da8dd6d11a557f8858d93643fb9265
+7e7584bb26c1efa53222a9cf7c191b8a1802bcccd3335369642667ff5df77b0d
+```
+
+The example's Ed25519 public key in raw hex is
+`2954d7284f0f2b96d5a9e7af34e38bbec5778feef55fa87c286c71cab4c238d0`.
+
+The board's `POST /uploads` accepts a JSON object with a base64
+`close_record`, an integer `slot`, and a `sheets` array. The board parses
+the record, looks up the hub key registered to its centre, verifies the
+signature, and checks the exam tag and slot. It validates the sheets,
+checks candidate IDs for duplicates, and checks the centre and count
+before recomputing and comparing the Merkle root.
+
+## Audit event
+
+When a log is configured, each upload check appends one canonical JSON
+object followed by a newline and syncs it to disk. An event has the
+following fields.
+
+| Field | Value |
+| --- | --- |
+| `time` | UTC timestamp in ISO 8601 |
+| `event` | `upload_check` |
+| `accepted` | Boolean decision |
+| `reason` | Human-readable reason |
+| `centre_id` | Centre label from the parsed record, or null |
+| `count` | Candidate count from the parsed record, or null |
+| `root` | Hex Merkle root from the parsed record, or null |
+| `record_sha256` | Hex SHA-256 digest of the submitted record bytes, or null if unavailable |
