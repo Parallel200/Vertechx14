@@ -108,3 +108,27 @@ the disk sync time just before each run shows how busy that disk was.
 | 1,000 | over 30 s | Submit answers | 1,000 | 0 | 7 | 16 | 27 | 30.0 | 1.4 |
 
 12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 0.4 before the run; commit 8000b99, 2026-12-10 13:44 UTC.
+
+## Tracing leaks
+
+Match reworded leaks of one centre's paper against every paper, in one process.
+
+Accuracy here is on our own synthetic rewording only: a new opening and no topic or item label, with
+the numbers kept. It is not an evaluation on realistic leaks. The right paper is ranked first when it
+explains more of the leak than any other paper, tied when others explain it equally well, and wrong
+when another paper explains more.
+
+| Centre papers | Index build seconds | Questions leaked | Leaks | Right paper first | Tied | Wrong paper first | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|---|
+| 500 | 0.13 | 2 | 300 | 168 | 132 | 0 | 3.2 | 3.4 |
+| 500 | 0.13 | 3 | 300 | 283 | 17 | 0 | 4.6 | 4.9 |
+| 500 | 0.13 | 5 | 300 | 300 | 0 | 0 | 7.6 | 8.1 |
+| 500 | 0.13 | 20 | 300 | 300 | 0 | 0 | 30.0 | 31.0 |
+| 500 | 0.13 | 90 | 300 | 300 | 0 | 0 | 136.2 | 151.8 |
+| 5,400 | 0.16 | 2 | 300 | 1 | 299 | 0 | 6.2 | 47.2 |
+| 5,400 | 0.16 | 3 | 300 | 213 | 87 | 0 | 7.9 | 48.9 |
+| 5,400 | 0.16 | 5 | 300 | 300 | 0 | 0 | 10.9 | 51.8 |
+| 5,400 | 0.16 | 20 | 300 | 300 | 0 | 0 | 33.6 | 74.6 |
+| 5,400 | 0.16 | 90 | 300 | 300 | 0 | 0 | 142.7 | 184.6 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 1.1 before the run; commit 34005b3, 2026-12-10 15:26 UTC.
