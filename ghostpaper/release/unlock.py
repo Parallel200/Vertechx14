@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import Profile
+from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.code import decode_code
 from ghostpaper.release.shares import combine, decode_shares, exam_tag
 from ghostpaper.sealing.package import Manifest, Package, check_release_secret, open_package
@@ -21,17 +22,28 @@ class HubState:
     device_priv: X25519PrivateKey
     board_pub: Ed25519PublicKey
     pin_hashes: tuple[str, str]
+    pin_attempts: PinAttempts | None = None  # limits wrong PINs; a deployed hub must set it
 
 
-def _verify_pins(pin_hashes: tuple[str, str], pins: tuple[str, ...]) -> None:
-    if len(pin_hashes) != 2 or len(pins) != 2:
-        raise ValueError("two PINs are required")
-    verifier = PasswordHasher()
+def _pin_matches(pin_hash: str, pin: str) -> bool:
     try:
-        for pin_hash, pin in zip(pin_hashes, pins, strict=True):
-            verifier.verify(pin_hash, pin)
-    except (InvalidHashError, VerificationError) as exc:
-        raise ValueError("PIN verification failed") from exc
+        return PasswordHasher().verify(pin_hash, pin)
+    except (InvalidHashError, VerificationError):
+        return False
+
+
+def _verify_pins(hub: HubState, pins: tuple[str, ...]) -> None:
+    if len(hub.pin_hashes) != 2 or len(pins) != 2:
+        raise ValueError("two PINs are required")
+    failures = hub.pin_attempts.begin(hub.centre) if hub.pin_attempts else 0
+    # Always check both, so the response time does not tell which PIN was wrong.
+    matches = [_pin_matches(pin_hash, pin) for pin_hash, pin in zip(hub.pin_hashes, pins, strict=True)]
+    if not all(matches):
+        if hub.pin_attempts:
+            hub.pin_attempts.failed(hub.centre, failures)
+        raise ValueError("PIN verification failed")
+    if hub.pin_attempts:
+        hub.pin_attempts.succeeded(hub.centre)
 
 
 def unlock(
@@ -83,7 +95,7 @@ def unlock_with_release(
     if translog is not None:
         context = {"exam": manifest["exam"], "slot": manifest["slot"], "centre": hub.centre}
         translog.append("r_accepted", {**context, "release_hash": manifest["release_hash"]})
-    _verify_pins(hub.pin_hashes, pins)
+    _verify_pins(hub, pins)
     paper = open_package(
         package,
         manifest,

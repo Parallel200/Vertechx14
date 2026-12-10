@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from ghostpaper.board.accepted import AcceptedRecords
 from ghostpaper.board.keys import KeyRegistry
+from ghostpaper.board.limits import UploadLimiter
 from ghostpaper.board.uploads import UploadResult, log_upload, verify_upload
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.translog import TransparencyLog
@@ -19,6 +20,7 @@ from ghostpaper.profile import load_profile
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 UPLOAD_TOO_LARGE = "upload is larger than 8 MiB"
+TOO_MANY_REJECTED = "too many rejected uploads, try again later"
 
 profile = load_profile()
 app = FastAPI(title="Ghost Paper board")
@@ -29,7 +31,7 @@ app.state.terminal_keys = registry.terminals or None
 app.state.slots = {1}  # exam slots whose uploads are accepted
 app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.jsonl"))
 app.state.accepted = AcceptedRecords(os.environ.get("GHOSTPAPER_ACCEPTED_RECORDS", "data/accepted.sqlite"))
-
+app.state.upload_limiter = UploadLimiter()
 
 translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
 app.state.translog = TransparencyLog(translog_path) if translog_path else None
@@ -52,6 +54,24 @@ def _reject_upload(reason: str, record: bytes | None = None, *, status_code: int
 
 @app.post("/uploads")
 async def uploads(request: Request) -> JSONResponse:
+    """Check an upload, unless this client has just sent too many that were rejected.
+
+    Behind a proxy the server must be told to trust it (FORWARDED_ALLOW_IPS), or all clients look like one.
+    """
+    limiter: UploadLimiter | None = getattr(app.state, "upload_limiter", None)
+    client = request.client.host if request.client else "unknown"
+    if limiter is not None and (wait := limiter.retry_after(client)):
+        # Not logged, so a flood cannot fill the log; the rejections that led here were.
+        refusal = _upload_response(UploadResult(False, TOO_MANY_REJECTED), rejection_status=429)
+        refusal.headers["Retry-After"] = str(wait)
+        return refusal
+    response = await _check_upload(request)
+    if limiter is not None and response.status_code != 200:
+        limiter.rejected(client)
+    return response
+
+
+async def _check_upload(request: Request) -> JSONResponse:
     try:
         content_length = int(request.headers.get("content-length", "0"))
     except ValueError:

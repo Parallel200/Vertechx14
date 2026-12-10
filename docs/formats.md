@@ -200,6 +200,16 @@ To check an upload against the record:
 Each sheet's own signature verifies with the candidate's registered terminal
 key.
 
+## PIN attempts
+
+A hub counts wrong PIN attempts in a local database, so a restart does not
+reset them. The third wrong attempt in a row starts a wait of 5 seconds, which
+doubles up to 60 seconds. Attempts made during the wait are refused without
+checking the PINs and do not extend it. Correct PINs reset the count. The hub's
+private log gets one `pin_attempt` event per attempt with `centre`, `result`
+(`accepted`, `wrong` or `refused`), `failures` and `retry_after_seconds` where
+they apply, and never a PIN.
+
 ## Answer upload
 
 The hub exports the close record and all sheets in leaf order. Binary fields
@@ -220,6 +230,8 @@ recomputed Merkle root. The response has `accepted`, `reason`, `centre_id`,
 The first accepted close record wins for each exam, slot and centre.
 An identical close record may be uploaded again with its matching sheets.
 Uploads larger than 8 MiB receive status 413.
+After 20 rejected uploads in a minute, a client receives status 429 with a
+`Retry-After` header until the minute ends. Accepted uploads are not counted.
 
 ## Key registry
 

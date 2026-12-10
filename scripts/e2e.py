@@ -24,7 +24,7 @@ from ghostpaper.hub.exam import ExamSession
 from ghostpaper.hub.serve import serve
 from ghostpaper.hub.terminals import TerminalGate
 from ghostpaper.integrity import canonical_json, commit, prove, verify_assignment
-from ghostpaper.integrity.audit import read_events
+from ghostpaper.integrity.audit import AuditLog, read_events
 from ghostpaper.integrity.close_record import verify_record
 from ghostpaper.integrity.translog import (
     CheckpointPolicy,
@@ -36,6 +36,7 @@ from ghostpaper.integrity.translog import (
     verify_checkpoint,
 )
 from ghostpaper.profile import load_profile
+from ghostpaper.release.attempts import PinAttempts
 from ghostpaper.release.shares import deal, encode_shares, publish_shares
 from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
@@ -114,7 +115,8 @@ def run(work: Path) -> None:
     hubs, sealed = {}, {}
     for centre in (CENTRE, OTHER_CENTRE):
         device_key = generate_device_key()
-        hubs[centre] = HubState(centre, device_key, board_key.public_key(), pin_hashes)
+        attempts = PinAttempts(work / f"pins-{centre}.sqlite", AuditLog(work / f"hub-{centre}.jsonl"))
+        hubs[centre] = HubState(centre, device_key, board_key.public_key(), pin_hashes, attempts)
         sealed[centre] = seal(
             encode_paper(bank, paper_of[centre]["paper_id"], 1, paper_of[centre]["qids"]),
             R=R,
