@@ -21,6 +21,19 @@ def test_papers_pass_the_gate():
     assert [(row["Centre papers"], row["Gate"]) for row in rows] == [(2, "pass"), (4, "pass"), (4, "pass")]
 
 
+def test_records_cover_every_answer_sheet():
+    rows = benchmark.benchmark_records(required=(2, 5), national=(3, 10))
+    assert [(row["Centres"], row["Answer sheets"]) for row in rows] == [(2, 5), (3, 10)]
+
+
+def test_hub_serves_every_candidate(tmp_path):
+    rows = benchmark.benchmark_hub(sizes=(4,), windows=(0,), clients=2, disk=tmp_path)
+    assert [(row["Operation"], row["Attempts"], row["Errors"]) for row in rows] == [
+        ("Open the exam", 4, 0),
+        ("Submit answers", 4, 0),
+    ]
+
+
 def test_results_merge_and_render(tmp_path, monkeypatch):
     monkeypatch.setitem(benchmark.PARTS, "seal", ("Sealing", lambda: [{"Centres": 5400}]))
     monkeypatch.setitem(
