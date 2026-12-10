@@ -3,6 +3,9 @@
 import json
 from base64 import b64decode
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 FIELDS = {
     "exam": str,
     "slot": int,
@@ -41,3 +44,12 @@ def decode_sheet(entry: object) -> tuple[bytes, dict]:
     if any(answer is not None and answer not in ("A", "B", "C", "D") for answer in sheet["answers"].values()):
         raise ValueError("sheet answers must be A, B, C, D, or null")
     return data, sheet
+
+
+def verify_sheet_signature(
+    candidate_id: str, sheet: bytes, signature: str, terminal_key: Ed25519PublicKey
+) -> None:
+    try:
+        terminal_key.verify(b64decode(signature, validate=True), sheet)
+    except (ValueError, InvalidSignature) as exc:
+        raise ValueError(f"invalid terminal signature for {candidate_id}") from exc

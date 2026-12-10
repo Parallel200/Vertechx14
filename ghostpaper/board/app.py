@@ -3,18 +3,23 @@
 import os
 from base64 import b64decode
 from dataclasses import asdict
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from ghostpaper.board.keys import KeyRegistry
 from ghostpaper.board.uploads import UploadResult, audit_upload, verify_upload
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.profile import load_profile
 
 profile = load_profile()
 app = FastAPI(title="Ghost Paper board")
-app.state.hub_keys = {}  # centre id -> hub Ed25519 public key
+registry_path = Path(os.environ.get("GHOSTPAPER_KEYS", "data/keys.json"))
+registry = KeyRegistry.load(registry_path) if registry_path.exists() else KeyRegistry()
+app.state.hub_keys = registry.hubs
+app.state.terminal_keys = registry.terminals or None
 app.state.slots = {1}  # exam slots whose uploads are accepted
 app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.jsonl"))
 
@@ -56,5 +61,6 @@ async def uploads(request: Request) -> JSONResponse:
         exam=profile.exam.id,
         slots=app.state.slots,
         audit=app.state.audit,
+        terminal_keys=app.state.terminal_keys,
     )
     return _upload_response(result)
