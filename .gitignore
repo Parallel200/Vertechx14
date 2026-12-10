@@ -19,6 +19,8 @@ data/
 *.sqlite
 *.db
 recordings/
+runs/
+*.jsonl
 
 # OS images
 os/mkosi.output/
