@@ -1,0 +1,4 @@
+region        = "ap-south-1"
+instance_type = "t4g.small"
+repo_url      = "https://github.com/Parallel200/Vertechx14.git"
+git_ref       = "main"

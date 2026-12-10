@@ -1,0 +1,13 @@
+# Send only files used by the app image.
+**
+!Dockerfile
+!README.md
+!pyproject.toml
+!uv.lock
+!ghostpaper/
+!ghostpaper/**
+!profiles/
+!profiles/**
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

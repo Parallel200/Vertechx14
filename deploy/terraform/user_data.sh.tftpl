@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+# Terraform associates the Elastic IP after EC2 starts.
+imds=http://169.254.169.254/latest
+token=$(curl -fsS --max-time 5 -X PUT "$imds/api/token" \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 600')
+curl -fsS --retry 60 --retry-all-errors --retry-delay 2 --max-time 5 \
+  -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/public-ipv4" >/dev/null
+
+dnf install -y docker git
+systemctl enable --now docker
+
+plugins=/usr/local/lib/docker/cli-plugins
+install -d "$plugins"
+curl -fsSL --retry 3 -o "$plugins/docker-compose" \
+  https://github.com/docker/compose/releases/download/v2.40.3/docker-compose-linux-aarch64
+curl -fsSL --retry 3 -o "$plugins/docker-buildx" \
+  https://github.com/docker/buildx/releases/download/v0.29.1/buildx-v0.29.1.linux-arm64
+chmod +x "$plugins/docker-compose" "$plugins/docker-buildx"
+
+git clone --depth 1 --branch '${replace(git_ref, "'", "'\"'\"'")}' -- \
+  '${replace(repo_url, "'", "'\"'\"'")}' /opt/ghostpaper
+cd /opt/ghostpaper
+printf 'DOMAIN=%s\n' '${domain}' > .env
+docker compose up -d --build
