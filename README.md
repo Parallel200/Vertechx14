@@ -12,6 +12,7 @@ To use the system yourself, follow [Run one exam](#run-one-exam). For finished e
 - Unbalanced papers can fail the expected-score spread check. See `/fairness`.
 - The board’s checkpoint verifies with two internal trustees and one external trustee. See `/log`.
 - A changed boot measurement is refused by the hub. See [the verified-boot walkthrough](os/README.md) and [boot tests](tests/test_boot_check.py).
+- A separate terminal image shows only the exam page, full screen. In the QEMU demo, Alt+F4, Ctrl+Alt+F2 and right-click did not leave it. See [exam screen](os/README.md#exam-screen-separate-image).
 
 ## Architecture
 
@@ -75,7 +76,8 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - Setup sees every paper, key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each candidate key to its own exam PC and delete it from the setup machine.
 - The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
 - The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
-- The exam screen has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
+- The exam page has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
+- The full-screen terminal image was tested in QEMU, not on real hardware. Its browser engine is a larger attack surface than the image without a screen. See [exam screen limits](os/README.md#limits-of-the-exam-screen).
 - The web demo builds its own scenario by default. It does not show data from a real exam run; the board page does. See [demo inputs](docs/demo.md#point-the-demo-at-a-run-directory) and [the runner](scripts/e2e.py#L290).
 
 ## Run it
@@ -108,7 +110,7 @@ uv run python -m ghostpaper.hub --centre exam/centres/C001
 
 **5. Centre: unlock.** On the operator page, type the 17 words or paste the message, enter both PINs and press **Unlock**, then **Start**.
 
-**6. Candidate: answer.** Start the exam screen in a fourth shell, open <http://127.0.0.1:8002>, answer and submit.
+**6. Candidate: answer.** Start the exam page in a fourth shell, open <http://127.0.0.1:8002>, answer and submit.
 
 ```bash
 uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hub 127.0.0.1:8001 \
@@ -117,7 +119,7 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 
 **7. Centre: finish.** On the operator page press **Close**, then **Send**. The board page lists the upload as accepted.
 
-**8. Board: trace a leak.** Copy about ten questions from the exam screen into the leak box on the board page. It names the paper they fit and the centre that held it. That is a lead about the paper, not proof of who leaked it.
+**8. Board: trace a leak.** Copy about ten questions from the exam page into the leak box on the board page. It names the paper they fit and the centre that held it. That is a lead about the paper, not proof of who leaked it.
 
 If a centre misses the start, open a reserve release for it on the release desk. The holders approve again, and the hub unlocks the centre's reserve paper in the same way.
 
