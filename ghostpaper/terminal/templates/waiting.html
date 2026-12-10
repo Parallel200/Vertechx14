@@ -14,11 +14,13 @@
   </div>
 </header>
 <main class="wrap">
-  <section class="state-waiting">
-    <h1>The exam is not ready</h1>
-    <p>{{ reason }}</p>
-    <button class="primary" onclick="location.reload()">Try again</button>
-  </section>
+  <div class="waiting-card">
+    <section class="state-waiting">
+      <h1>The exam is not ready</h1>
+      <p>{{ reason }}</p>
+      <button class="primary" onclick="location.reload()">Try again</button>
+    </section>
+  </div>
 </main>
 </body>
 </html>

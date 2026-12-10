@@ -243,15 +243,26 @@ def test_shared_stylesheet_text_contrast():
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
     pairs = [
-        (text, background)
-        for text in ("ink", "muted", "accent", "ok", "warn", "bad")
-        for background in ("surface", "tint")
+        (text, background, 4.5)
+        for text in ("ink", "muted", "accent")
+        for background in ("surface", "surface-alt", "bg", "locked")
     ]
-    pairs.append(("surface", "accent"))  # primary button label
-    for text, background in pairs:
+    pairs.extend(
+        [
+            ("surface", "accent", 4.5),
+            ("ok", "ok-soft", 4.5),
+            ("ok", "surface-alt", 4.5),
+            ("warn", "warn-soft", 4.5),
+            ("bad", "bad-soft", 4.5),
+            ("bad", "surface", 4.5),
+            ("ring-outline", "surface", 3),
+            ("ink", "surface", 3),
+        ]
+    )
+    for text, background, minimum in pairs:
         dark, light = sorted((luminance(colours[text]), luminance(colours[background])))
         ratio = (light + 0.05) / (dark + 0.05)
-        assert ratio >= 4.5, f"--{text} on --{background} has contrast {ratio:.2f}:1"
+        assert ratio >= minimum, f"--{text} on --{background} has contrast {ratio:.2f}:1"
 
 
 def test_candidate_answers_on_the_terminal(session, make_terminal):

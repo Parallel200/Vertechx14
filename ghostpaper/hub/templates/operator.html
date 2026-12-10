@@ -1,92 +1,150 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Centre {{ centre }} · Ghost Paper</title>
-<link rel="stylesheet" href="/style.css">
-</head>
-<body>
-{% set order = ["locked", "unlocked", "running", "closed"] %}
-{% set at = order.index(step) %}
-<header class="site-header">
-  <div class="wrap header-inner">
-    <span class="brand">Ghost Paper</span>
-    <span class="header-context">Exam centre · Exam {{ exam }} · Centre {{ centre }}</span>
-  </div>
-</header>
-<main class="wrap">
+{% extends "staff.html" %}
+{% from "staff_macros.html" import word_ranges %}
+{% set at = ["locked", "unlocked", "running", "closed"].index(step) %}
+{% set current = 4 if sent else at %}
+{% set tasks = [
+  ("Unlock the paper", "Enter the release and both centre PINs."),
+  ("Start the exam", "Unlock the paper first."),
+  ("Close the exam", "Start the exam first."),
+  ("Send the answers", "Close the exam first.")
+] %}
+{% block title %}Centre {{ centre }}{% endblock %}
+{% block stylesheet %}/style.css{% endblock %}
+{% block head %}{% if at == 0 %}<script src="/word-entry.js" defer></script>{% endif %}{% endblock %}
+{% block breadcrumb %}Exam centre › Exam {{ exam }} › Centre {{ centre }}{% endblock %}
+{% block status %}{{ 'Answers sent' if sent else 'Paper locked' if at == 0 else 'Paper unlocked' if at == 1 else 'Exam running' if at == 2 else 'Exam closed' }}{% endblock %}
+{% block sidebar %}
+  <h2>Exam workflow</h2>
+  <ol class="task-nav">
+    {% for label, hint in tasks %}
+    {% if loop.index0 < current %}
+    <li><span class="task-check" aria-label="Done">✓</span>{{ loop.index }}. {{ label }}</li>
+    {% elif loop.index0 == current %}
+    <li aria-current="step">{{ loop.index }}. {{ label }}</li>
+    {% else %}
+    <li><details class="state-locked"><summary>{{ loop.index }}. {{ label }} · Locked</summary><p>{{ hint }}</p></details></li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+{% endblock %}
+{% block main %}
   <h1>Run the exam</h1>
-  <p>Exam starts at {{ starts_at }}.{% if slot == 2 %} Using the reserve paper.{% endif %}</p>
+  {% if slot == 2 %}<p>Using the reserve paper.</p>{% endif %}
+  {% if form_error %}<p class="state-refused" role="alert">{{ form_error }}</p>{% endif %}
   <p id="message" role="status"></p>
-
-  <section{% if at == 0 %} aria-current="step"{% endif %}>
-    <h2>1. Unlock the paper</h2>
-    {% if at == 0 %}
-    {% if interrupted %}<p><strong>An exam was interrupted.</strong> Unlock again, then press Start to continue it. Submitted answers are safe.</p>{% endif %}
-    <form id="unlock" autocomplete="off">
-      <p><label>Release message, or the 17 words
-        <textarea name="release" rows="4" spellcheck="false" autocapitalize="off" required></textarea></label></p>
-      <p><label>First officer's PIN
-        <input name="first" type="password" autocomplete="off" required></label></p>
-      <p><label>Second officer's PIN
-        <input name="second" type="password" autocomplete="off" required></label></p>
-      <button class="primary">Unlock</button>
+  {% if at == 0 %}
+  <section class="sheet" aria-current="step">
+    <form id="unlock" method="post" action="/" autocomplete="off">
+      <div class="sheet-body">
+        <h2>1. Unlock the paper</h2>
+        {% if interrupted %}<p><strong>An exam was interrupted.</strong> Unlock again, then press Start to continue it. Submitted answers are safe.</p>{% endif %}
+        <div id="guided-entry" hidden>
+          <ol class="entry-flow" aria-label="Word entry steps">
+            <li><strong>Listen</strong>Hear the words in four groups.</li>
+            <li><strong>Type</strong>Press Space or Enter after each word.</li>
+            <li><strong>Read back</strong>Read each group back to the desk.</li>
+            <li><strong>Unlock</strong>Enter both PINs, then press Unlock.</li>
+          </ol>
+          <div id="word-slots" class="word-groups">
+            {% for first, last in word_ranges %}
+            <div>
+              <h3>Words {{ first }}–{{ last }}</h3>
+              <div class="word-tiles">
+                {% for position in range(first, last + 1) %}
+                <button type="button" class="word-tile" aria-label="Word {{ position }}, empty">
+                  <span aria-hidden="true">{{ position }}</span><span class="slot-word"></span>
+                </button>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="word-input" id="word-input">
+            <label for="release-word">Type a release word</label>
+            <input id="release-word" type="text" spellcheck="false" autocapitalize="off" aria-describedby="word-feedback">
+            <p id="word-feedback" class="hint" role="status"></p>
+          </div>
+          <button type="button" class="text-button" id="release-mode" aria-controls="release-field">Paste the release message instead</button>
+        </div>
+        <p id="release-field"><label>Release message, or the 17 words
+          <textarea name="release" rows="4" spellcheck="false" autocapitalize="off" required></textarea></label></p>
+        <fieldset class="pin-rows">
+          <legend>Centre PINs</legend>
+          <label><span>First PIN <small>Held by one member of staff</small></span>
+            <input name="first" type="password" inputmode="numeric" autocomplete="off" required>
+          </label>
+          <label><span>Second PIN <small>Held by a different member of staff</small></span>
+            <input name="second" type="password" inputmode="numeric" autocomplete="off" required>
+          </label>
+        </fieldset>
+      </div>
+      <div class="sheet-foot actions">
+        <span id="unlock-readiness" class="hint" role="status"></span>
+        <button class="primary" type="submit">Unlock</button>
+      </div>
     </form>
-    {% else %}<p class="state-approved">Done</p>{% endif %}
   </section>
-
-  <section{% if at == 1 %} aria-current="step"{% endif %}>
-    {% if at == 0 %}
-    <details class="state-locked"><summary>2. Start the exam · Locked</summary><p>Unlock the paper first.</p></details>
-    {% else %}
-    <h2>2. Start the exam</h2>
-    {% if at == 1 %}<button class="primary" data-action="start">Start</button>
-    {% else %}<p class="state-approved">Done</p>{% endif %}
-    {% endif %}
+  {% elif at == 1 %}
+  <section class="sheet" aria-current="step">
+    <div class="sheet-body">
+      <h2>2. Start the exam</h2>
+      <p>Start the exam to let approved terminals fetch the paper.</p>
+    </div>
+    <div class="sheet-foot actions"><button class="primary" data-action="start">Start</button></div>
   </section>
-
-  <section{% if at == 2 %} aria-current="step"{% endif %}>
-    {% if at < 2 %}
-    <details class="state-locked"><summary>3. Close the exam · Locked</summary><p>Start the exam first.</p></details>
-    {% else %}
-    <h2>3. Close the exam</h2>
-    {% if at == 3 %}<p class="state-approved">Done</p>{% endif %}
-    <p><strong id="submitted">{{ submitted }}</strong> of {{ candidates }} candidates have submitted.</p>
-    {% if at == 2 %}
-    <button class="primary" data-action="close" data-confirm="Close the exam? No more answers can be submitted.">Close</button>
-    {% else %}
-    <details>
-      <summary>Details</summary>
-      <p>Signed close record · 108 bytes</p>
-      <p class="record"><code>{{ close_record }}</code></p>
-    </details>
-    {% endif %}
-    {% endif %}
+  {% elif at == 2 %}
+  <section class="sheet" aria-current="step">
+    <div class="sheet-body">
+      <h2>3. Close the exam</h2>
+      <p><strong id="submitted">{{ submitted }}</strong> of {{ candidates }} candidates have submitted.</p>
+    </div>
+    <div class="sheet-foot actions"><button class="primary" data-action="close" data-confirm="Close the exam? No more answers can be submitted.">Close</button></div>
   </section>
-
-  <section{% if at == 3 and not sent %} aria-current="step"{% endif %}>
-    {% if at < 3 %}
-    <details class="state-locked"><summary>4. Send the answers · Locked</summary><p>Close the exam first.</p></details>
-    {% else %}
-    <h2>4. Send the answers</h2>
-    {% if sent %}<p class="state-approved">Done · {{ sent }}</p>
-    {% else %}
-    <p>Send the answers to the board.</p>
-    <button class="primary" data-action="send">Send</button>
-    <details>
-      <summary>Details</summary>
-      <p>Board address · <span class="message">{{ board }}</span></p>
-      <p>A copy stays in <code>upload.json</code> in the centre folder.</p>
-    </details>
-    {% endif %}
-    {% endif %}
+  {% else %}
+  <section class="sheet"{% if not sent %} aria-current="step"{% endif %}>
+    <div class="sheet-body">
+      <h2>4. Send the answers</h2>
+      <p><strong id="submitted">{{ submitted }}</strong> of {{ candidates }} candidates have submitted.</p>
+      {% if sent %}<p class="state-approved">Done · {{ sent }}</p>
+      {% else %}<p>Send the answers to the board.</p>{% endif %}
+    </div>
+    {% if not sent %}<div class="sheet-foot actions"><button class="primary" data-action="send">Send</button></div>{% endif %}
   </section>
-</main>
+  {% endif %}
+{% endblock %}
+{% block explanation %}
+  <p>Exam papers are encrypted per centre. Your two PINs are used together to open this centre’s encrypted device key.</p>
+  {% if at == 0 %}
+  <p>The 17 words encode a release code with a built-in checksum. If a word is wrong, Unlock refuses and the paper stays closed.</p>
+  <p>Once the paper is unlocked, Start lets approved terminals fetch it.</p>
+  {% elif at < 3 %}
+  <p>Closing the exam stops submissions and creates a signed close record.</p>
+  <p>After closing, you can send the answers to the board.</p>
+  {% else %}
+  <p>The signed close record is included in the upload. A copy stays in <code>upload.json</code> in the centre folder.</p>
+  {% endif %}
+{% endblock %}
+{% block facts %}
+  <dl class="key-facts">
+    <dt>Start time</dt><dd>{{ starts_at }}</dd>
+    <dt>Candidates</dt><dd>{{ candidates }}</dd>
+    {% if slot %}<dt>Paper</dt><dd>{{ 'Reserve' if slot == 2 else 'Main' }}</dd>{% endif %}
+  </dl>
+  {% if at == 3 %}
+  <details>
+    <summary>Details</summary>
+    <p>Signed close record · 108 bytes</p>
+    <p class="record"><code>{{ close_record }}</code></p>
+    {% if not sent %}<p class="message">Board address · {{ board }}</p>{% endif %}
+  </details>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
 <script>
   const message = document.getElementById("message");
   async function act(action, body, button) {
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     message.className = "state-waiting";
     message.textContent = "Working…";
     try {
@@ -101,14 +159,17 @@
     } catch (error) {
       message.className = "state-refused";
       message.textContent = `Not done: ${error.message}`;
+      button.removeAttribute("aria-busy");
       button.disabled = false;
+      button.form?.dispatchEvent(new Event("input"));
     }
   }
   document.getElementById("unlock")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target;
+    if (form.querySelector('button[type="submit"]').disabled) return;
     const body = { release: form.release.value, pins: [form.first.value, form.second.value] };
-    act("unlock", body, form.querySelector("button"));
+    act("unlock", body, form.querySelector('button[type="submit"]'));
   });
   for (const button of document.querySelectorAll("[data-action]")) {
     button.addEventListener("click", () => {
@@ -123,5 +184,4 @@
   }, 3000);
   {% endif %}
 </script>
-</body>
-</html>
+{% endblock %}

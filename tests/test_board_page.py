@@ -80,7 +80,7 @@ def test_uploads_for_both_slots_show_on_the_page(exam, clients, tmp_path):
     assert app.state.translog.size == before + 3
 
     text = page.get("/").text
-    assert 'class="header-context">Board · Exam VTX14</span>' in text
+    assert 'class="header-context">Board › Exam VTX14</span>' in text
     assert "2 accepted · 1 rejected" in text
     assert "invalid terminal signature for C003-001" in text
     assert f"{before + 3} entries" in text and "upload rejected" in text

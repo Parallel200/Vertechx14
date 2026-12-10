@@ -118,20 +118,29 @@ def test_wrong_share_is_refused(exam):
 
 
 def test_page(exam):
-    client = TestClient(
-        create_app(ReleaseDesk(exam, now=lambda: START)), base_url="http://127.0.0.1:8070", headers=ORIGIN
-    )
+    desk = ReleaseDesk(exam, now=lambda: START)
+    client = TestClient(create_app(desk), base_url="http://127.0.0.1:8070", headers=ORIGIN)
+    threshold = sum(needed for _, needed, _ in desk.groups(MAIN))
     page = client.get("/").text
-    assert 'class="header-context">Release desk · Exam VTX14</span>' in page
+    assert 'class="header-context">Release desk › Exam VTX14</span>' in page
     assert "0 of 3 trustees · 0 of 2 time services" in page
+    assert page.count('class="approval-segment pending"') == threshold
     for name in TRUSTEES + TIMES:
         reply = client.post("/approve", json=payload(exam, name))
         assert reply.status_code == 200
     page = client.get("/").text
     assert 'class="state-approved">Released</p>' in page
-    words = page.split('<ol class="words">', 1)[1].split("</ol>", 1)[0]
-    assert words.count("<li>") == 17
-    assert "Message · 92 bytes" in page.split("<details>", 1)[1].split("</details>", 1)[0]
+    assert page.count('class="approval-segment approved"') == threshold
+    published = desk.published(MAIN)
+    for first, last in ((1, 4), (5, 8), (9, 12), (13, 17)):
+        group = page.split(f"<h4>Words {first}–{last}</h4>", 1)[1].split("</ol>", 1)[0]
+        assert f'<ol class="word-tiles" start="{first}">' in group
+        assert group.count('class="word-tile"') == last - first + 1
+        for slot in range(first, last + 1):
+            assert f">{slot}</span>{published.words[slot - 1]}</li>" in group
+    details = page.split('<details class="sheet-foot">', 1)[1].split("</details>", 1)[0]
+    assert "Message · 92 bytes" in details
+    assert published.message in details
     reply = client.post("/approve", json=payload(exam, "trustee-1"))
     assert (reply.status_code, "already approved" in reply.text) == (409, True)
     assert "Reserve paper for centre C002" in client.post("/contingency", data={"centre": "C002"}).text

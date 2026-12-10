@@ -1,61 +1,93 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Release desk · Ghost Paper</title>
-  <link rel="stylesheet" href="/static/demo.css">
-</head>
-<body>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <span class="brand">Ghost Paper</span>
-      <span class="header-context">Release desk · Exam {{ info.exam }}</span>
-    </div>
-  </header>
-  <main class="wrap">
-    <h1>Release papers</h1>
-    {% set start = info.starts_at.strftime('%d %b %Y %H:%M %Z') %}
-    {% if started %}
-    <p>Exam start time reached · {{ start }}</p>
-    {% else %}
-    <p class="state-locked">Time services are locked until {{ start }}</p>
-    {% endif %}
-    {% if error %}<p class="state-refused" role="alert">{{ error }}</p>{% endif %}
+{% extends "staff.html" %}
+{% from "staff_macros.html" import approval_ring, release_label, word_ranges %}
+{% set start = info.starts_at.strftime('%d %b %Y %H:%M %Z') %}
+{% block title %}Release desk{% endblock %}
+{% block breadcrumb %}Release desk › Exam {{ info.exam }}{% endblock %}
+{% block status %}{{ 'Start time reached' if started else 'Awaiting start time' }}{% endblock %}
+{% block navigation_label %}Releases{% endblock %}
+{% block sidebar %}
+  <h2>Releases</h2>
+  <ul class="task-nav">
     {% for key, approved, groups, published, needs_approval in releases %}
-    <section id="{{ key }}">
-      <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
-      {% if published %}
-      <p class="state-approved">Released</p>
-      <h3>Read out {{ published.words|length }} words to the centre{{ 's' if key == 'main' else '' }}</h3>
-      <ol class="words">
-        {% for word in published.words %}<li>{{ word }}</li>{% endfor %}
-      </ol>
-      {% else %}
-      <p class="state-waiting">Waiting for approvals · {% for title, needed, names in groups %}{{ names|length }} of {{ needed }} {{ title }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
-      {% if needs_approval %}<p>Holders must approve again after a desk restart.</p>{% endif %}
-      {% endif %}
-      <details>
-        <summary>Details</summary>
-        {% if published %}
-        <p>Message · {{ published.size }} bytes</p>
-        <p><code class="message">{{ published.message }}</code></p>
-        {% endif %}
-        {% for title, needed, names in groups %}
-        <p>{{ names|length }} of {{ needed }} {{ title }}{% if names %} · {{ names|join(', ') }}{% endif %}</p>
-        {% endfor %}
-        {% if needs_approval and not published %}<p>Recorded approvals · {{ approved|join(', ') }}</p>{% endif %}
-      </details>
-    </section>
+    <li><a href="#{{ key }}"{% if loop.first %} class="default-task"{% endif %}>{% if published %}<span class="task-check" aria-label="Released">✓</span>{% endif %}{{ release_label(key) }}</a></li>
     {% endfor %}
-    <section>
-      <h2>A centre missed the start?</h2>
-      <p>Ask the holders to approve its reserve paper. This needs a full new set of approvals.</p>
-      <form method="post" action="/contingency">
-        <p><label>Centre <input name="centre" placeholder="C042" size="6" required></label></p>
-        <button>Open a reserve release</button>
-      </form>
-    </section>
-  </main>
-</body>
-</html>
+    <li><a href="#reserve">Open a reserve release</a></li>
+  </ul>
+{% endblock %}
+{% block main %}
+  <h1>Release papers</h1>
+  {% if started %}
+  <p>Exam start time reached · {{ start }}</p>
+  {% else %}
+  <p class="state-locked">Time services are locked until {{ start }}</p>
+  {% endif %}
+  {% if error %}<p class="state-refused" role="alert">{{ error }}</p>{% endif %}
+  {% for key, approved, groups, published, needs_approval in releases %}
+  {% set trustee_group, service_group = groups %}
+  <section class="sheet" id="{{ key }}">
+    <div class="sheet-body">
+      <h2>{{ release_label(key) }}</h2>
+      <div class="approval-summary">
+        {{ approval_ring(trustee_group[2]|length, trustee_group[1], service_group[2]|length, service_group[1]) }}
+        <div>
+          {% if published %}
+          <p class="state-approved">Released</p>
+          {% else %}
+          <p class="state-waiting">Waiting for approvals</p>
+          {% endif %}
+          <p>{% for title, needed, names in groups %}{{ names|length }} of {{ needed }} {{ title }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+          {% if needs_approval and not published %}<p>Holders must approve again after a desk restart.</p>{% endif %}
+        </div>
+      </div>
+      {% if published %}
+      <h3>Read out {{ published.words|length }} words to the centre{{ 's' if key == 'main' else '' }}</h3>
+      <div class="word-groups">
+        {% for first, last in word_ranges %}
+        <div>
+          <h4>Words {{ first }}–{{ last }}</h4>
+          <ol class="word-tiles" start="{{ first }}">
+            {% for word in published.words[first - 1:last] %}
+            <li class="word-tile"><span aria-hidden="true">{{ first + loop.index0 }}</span>{{ word }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    <details class="sheet-foot">
+      <summary>Details</summary>
+      {% if published %}
+      <p>Message · {{ published.size }} bytes</p>
+      <p><code class="message">{{ published.message }}</code></p>
+      {% endif %}
+      {% for title, needed, names in groups %}
+      <p>{{ names|length }} of {{ needed }} {{ title }}{% if names %} · {{ names|join(', ') }}{% endif %}</p>
+      {% endfor %}
+      {% if needs_approval and not published %}<p>Recorded approvals · {{ approved|join(', ') }}</p>{% endif %}
+    </details>
+  </section>
+  {% endfor %}
+  <section class="sheet" id="reserve">
+    <form method="post" action="/contingency">
+      <div class="sheet-body">
+        <h2>A centre missed the start?</h2>
+        <p>Ask the holders to approve its reserve paper. This needs a full new set of approvals.</p>
+        <label>Centre <input name="centre" size="6" required></label>
+      </div>
+      <div class="sheet-foot actions"><button class="primary">Open a reserve release</button></div>
+    </form>
+  </section>
+{% endblock %}
+{% block explanation %}
+  {% set groups = releases[0][2] %}
+  <p>Each release needs {{ groups[0][1] }} trustee approvals and {{ groups[1][1] }} time service approvals. Time services refuse before the exam starts.</p>
+  <p>After release, read the 17 words to the centres in groups and ask staff to read them back. The words carry the release code and its checksum.</p>
+  <p>Each paper is encrypted for its centre. Centre staff also need their two PINs to open the centre’s encrypted device key.</p>
+{% endblock %}
+{% block facts %}
+  <dl class="key-facts">
+    <dt>Exam starts</dt><dd>{{ start }}</dd>
+    <dt>Open releases</dt><dd>{{ releases|length }}</dd>
+  </dl>
+{% endblock %}

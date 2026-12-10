@@ -29,11 +29,16 @@ def test_holder_page_shows_only_its_own_fingerprints(exam):
     page = holder_client(exam, "trustee-1", lambda path: client.get(path).json()).get("/")
     assert page.status_code == 200
     assert "trustee-1 · Trustee" in page.text
-    assert 'class="header-context">Trustee · Exam VTX14</span>' in page.text
+    assert 'class="header-context">Trustee › Exam VTX14 › trustee-1</span>' in page.text
     assert "VTX14" in page.text and "11 Dec 2026 09:00" in page.text
     assert 'value="main"' in page.text and 'value="C002"' in page.text
     assert page.text.count('<button class="primary" name="release"') == 2
     assert "1 of 3 trustees, 0 of 2 time services" in page.text
+    release = PROFILE.release
+    threshold = release.trustee_threshold + release.time_service_threshold
+    assert page.text.count('class="approval-ring"') == 2
+    assert page.text.count('class="approval-segment approved"') == 1
+    assert page.text.count('class="approval-segment pending"') == 2 * threshold - 1
     for slot in (1, 2):
         own = holder_share(exam, "trustee-1", slot)
         other = holder_share(exam, "trustee-2", slot)
@@ -82,7 +87,7 @@ def test_time_service_refuses_early_without_contacting_desk(exam):
     with holder_client(exam, TIMES[0], send, now=lambda: START - timedelta(seconds=1)) as client:
         page = client.get("/")
         assert page.status_code == 200
-        assert 'class="header-context">Time service · Exam VTX14</span>' in page.text
+        assert 'class="header-context">Time service › Exam VTX14 › time-service-1</span>' in page.text
         assert 'class="state-locked">Locked until 11 Dec 2026 09:00' in page.text
         assert 'name="release" value="main" disabled' in page.text
         response = client.post("/approve", data={"release": MAIN})

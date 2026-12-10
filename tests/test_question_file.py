@@ -204,7 +204,7 @@ def test_setup_page_upload_and_one_time_pins(client, tmp_path):
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
     assert re.search(r"C001</th><td>\d{6}</td><td>\d{6}</td>", result.text)
-    assert 'class="header-context">Exam body · Exam SAMPLE1</span>' in result.text
+    assert 'class="header-context">Exam body › Exam SAMPLE1</span>' in result.text
     assert '<h1 class="state-approved">Exam created</h1>' in result.text
     assert "Write these down now. They are not stored and cannot be shown again." in result.text
     main, details = result.text.split("<details>", 1)

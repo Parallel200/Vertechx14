@@ -1,6 +1,7 @@
 """Shared parts of the plain operator pages: localhost-only access, forms and the page style."""
 
 from collections.abc import Callable
+from math import cos, radians, sin
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -12,6 +13,7 @@ from jinja2 import Environment, FileSystemLoader
 
 LOCAL_NAMES = {"127.0.0.1", "localhost"}
 DEMO = Path(__file__).resolve().parent / "demo"
+STAFF_TEMPLATES = DEMO.parent / "staff_templates"
 MAX_FORM_BYTES = 64 * 1024
 
 
@@ -42,8 +44,30 @@ def local_pages(
         return response
 
     app.mount("/static", StaticFiles(directory=DEMO / "static"), name="static")
-    loader = FileSystemLoader([templates, DEMO / "templates"])
-    return Jinja2Templates(env=Environment(loader=loader, autoescape=True))
+    loader = FileSystemLoader([templates, STAFF_TEMPLATES, DEMO / "templates"])
+    env = Environment(loader=loader, autoescape=True)
+    env.globals["approval_segments"] = approval_segments
+    return Jinja2Templates(env=env)
+
+
+def approval_segments(trustees: int, trustee_threshold: int, services: int, service_threshold: int):
+    """Draw annular segments clockwise, with extra space at both group boundaries."""
+    sweep = 360 / (trustee_threshold + service_threshold + 1)
+    small_gap, group_gap = sweep / 4, 3 * sweep / 4
+    angle = -90 + group_gap / 2
+
+    def point(radius: int, degrees: float) -> str:
+        return f"{66 + radius * cos(radians(degrees)):.4f} {66 + radius * sin(radians(degrees)):.4f}"
+
+    for count, threshold in ((trustees, trustee_threshold), (services, service_threshold)):
+        for index in range(threshold):
+            end = angle + sweep - small_gap
+            path = (
+                f"M {point(59, angle)} A 59 59 0 0 1 {point(59, end)} "
+                f"L {point(46, end)} A 46 46 0 0 0 {point(46, angle)} Z"
+            )
+            yield index < count, path
+            angle = end + (group_gap if index == threshold - 1 else small_gap)
 
 
 async def read_form(request: Request) -> dict[str, str]:

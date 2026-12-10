@@ -1,0 +1,15 @@
+{% set word_ranges = [(1, 4), (5, 8), (9, 12), (13, 17)] %}
+
+{% macro release_label(key) -%}
+  {{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}
+{%- endmacro %}
+
+{% macro approval_ring(trustees, trustee_threshold, services, service_threshold) %}
+  <svg class="approval-ring" width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+    {% for approved, path in approval_segments(trustees, trustee_threshold, services, service_threshold) %}
+    <path class="approval-segment {{ 'approved' if approved else 'pending' }}" d="{{ path }}"/>
+    {% endfor %}
+    <text class="approval-total" x="66" y="65">{{ [trustees, trustee_threshold]|min + [services, service_threshold]|min }}</text>
+    <text class="approval-caption" x="66" y="85">of {{ trustee_threshold + service_threshold }} required</text>
+  </svg>
+{% endmacro %}
