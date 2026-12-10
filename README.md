@@ -28,7 +28,8 @@ uv run uvicorn ghostpaper.hub.app:app --port 8001     # hub (exam centre)
 | `ghostpaper/terminal/` | Exam terminal client: measures its own files and answers the hub's challenge |
 | `deploy/` | Docker Compose and Terraform |
 | `os/` | Terminal OS image |
-| `docs/` | Data formats and architecture notes |
+| `docs/` | Data formats, architecture notes and [benchmark results](docs/benchmark.md) |
+| `scripts/` | Demo and benchmark scripts |
 
 Architecture, threat model and limits: to be completed (#19).
 
