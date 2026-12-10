@@ -47,15 +47,25 @@ Time one hub's work at release. It does not depend on the number of centres.
 
 Generate one paper per centre from the profile's question bank, then run the full fairness gate.
 
-Generation uses one process, because each paper is checked against all earlier ones.
+Each build uses one process, because each paper is checked against all earlier ones; builds for
+different seeds ran side by side. Three balancing passes is the generator's default.
 
-| Bank questions | Centre papers | Seed | Build seconds | Gate seconds | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Peak memory MB |
+| Centre papers | Balancing passes | Seed | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Build seconds | Gate seconds | Gate memory MB |
 |---|---|---|---|---|---|---|---|---|
-| 3,000 | 500 | 0 | 3.0 | 0.2 | pass | 8 | 0.3624 | 43.2 |
-| 3,000 | 500 | 1 | 2.9 | 0.2 | pass | 8 | 0.4022 | 34.6 |
-| 3,000 | 500 | 2 | 2.9 | 0.2 | pass | 8 | 0.3566 | 44.5 |
-| 3,000 | 5,400 | 0 | 99.7 | 18.8 | pass | 8 | 0.4433 | 1,594.1 |
-| 3,000 | 5,400 | 1 | 100.7 | 18.7 | pass | 8 | 0.4511 | 1,628.5 |
-| 3,000 | 5,400 | 2 | 102.5 | 19.2 | FAIL | 8 | 0.5568 | 1,626.3 |
+| 500 | 3 | 0 | pass | 8 | 0.3624 | 3.2 | 0.2 | 93.0 |
+| 500 | 3 | 1 | pass | 8 | 0.4022 | 3.0 | 0.2 | 97.6 |
+| 500 | 3 | 2 | pass | 8 | 0.3566 | 4.4 | 0.2 | 95.5 |
+| 500 | 3 | 3 | pass | 8 | 0.4177 | 3.0 | 0.2 | 96.5 |
+| 500 | 3 | 4 | pass | 8 | 0.3821 | 3.1 | 0.2 | 97.5 |
+| 5,400 | 3 | 0 | pass | 8 | 0.4433 | 124.1 | 18.5 | 1,657.5 |
+| 5,400 | 3 | 1 | pass | 8 | 0.4511 | 141.0 | 18.6 | 1,683.6 |
+| 5,400 | 3 | 2 | FAIL | 8 | 0.5568 | 109.3 | 18.9 | 1,683.6 |
+| 5,400 | 3 | 3 | pass | 8 | 0.465 | 108.8 | 18.9 | 1,685.1 |
+| 5,400 | 3 | 4 | pass | 8 | 0.4562 | 110.9 | 18.7 | 1,686.9 |
+| 5,400 | 6 | 0 | pass | 8 | 0.3142 | 150.0 | 18.5 | 1,687.2 |
+| 5,400 | 6 | 1 | pass | 8 | 0.3214 | 148.3 | 18.4 | 1,686.9 |
+| 5,400 | 6 | 2 | pass | 8 | 0.343 | 197.7 | 18.5 | 1,683.1 |
+| 5,400 | 6 | 3 | pass | 8 | 0.3235 | 146.5 | 18.6 | 1,686.4 |
+| 5,400 | 6 | 4 | pass | 8 | 0.4496 | 145.1 | 18.8 | 1,687.8 |
 
-12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.4 before the run; commit 289e1ee, 2026-12-10 13:17 UTC.
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 6.6 before the run; commit 8737e8c, 2026-12-10 13:30 UTC.
