@@ -383,7 +383,8 @@ exam/centres/C042/            exam.json board.pub device.key hub.key pins.json t
 | `contingency.json` | Reserve paper id to the centres that hold it. Several centres share one |
 | `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
 
-The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.
+The hub adds `answers.sqlite`, its own `translog.jsonl`, `pin-attempts.sqlite` and its private `audit.jsonl` to
+its centre folder. See [PIN attempts](#pin-attempts).
 
 ## Release desk
 

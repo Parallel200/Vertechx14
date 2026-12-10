@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from datetime import UTC, datetime
+from shutil import copytree
 
 import pytest
 
@@ -31,6 +32,23 @@ def quorum(folder, slot, trustees=3):
     holders = load_holders(folder)
     assert [holder.name for holder in holders][::5] == ["trustee-1", "time-service-1"]
     return [holder.shares[slot] for holder in holders[:trustees] + holders[5:7]]
+
+
+def test_reloaded_centre_still_waits_after_wrong_pins(exam, tmp_path):
+    folder, pins = exam
+    copy = copytree(folder / "centres" / "C001", tmp_path / "C001")
+    message = encode_shares(quorum(folder, MAIN_SLOT), exam="VTX14", slot=MAIN_SLOT, profile=load_profile())
+
+    def attempt():
+        centre = load_centre(copy)
+        package, manifest = centre.packages[MAIN_SLOT], centre.manifests[MAIN_SLOT]
+        unlock(package, manifest, [message], profile=load_profile(), hub=centre.hub, pins=pins["C001"][::-1])
+
+    for _ in range(3):
+        with pytest.raises(ValueError, match="PIN verification failed"):
+            attempt()
+    with pytest.raises(ValueError, match="try again in"):
+        attempt()
 
 
 @pytest.mark.parametrize("slot", [MAIN_SLOT, CONTINGENCY_SLOT])
