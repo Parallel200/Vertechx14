@@ -296,6 +296,7 @@ def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: 
 
     Each build uses one process, because each paper is checked against all earlier ones; builds for
     different seeds ran side by side. Three balancing passes is the generator's default.
+    National size uses six: `python -m ghostpaper.generator --papers 5400 --passes 6`.
     """
     profile = load_profile()
     bank = make_bank(0, profile)

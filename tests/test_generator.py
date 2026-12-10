@@ -146,6 +146,16 @@ def test_cli(tmp_path, capsys):
     assert capsys.readouterr().out.splitlines()[-1] == "GATE PASS"
 
 
+def test_cli_passes(tmp_path):
+    assert main(["--papers", "3", "--passes", "6", "--seeds", "1", "--out", str(tmp_path)]) == 0
+    profile = load_profile()
+    expected = Generator(
+        make_bank(0, profile), config=GenConfig(n_papers=3, passes=6), profile=profile
+    ).build()
+    assert loads((tmp_path / "papers-seed0.json").read_text()) == expected
+    assert loads((tmp_path / "report-seed0.json").read_text())["passes"] == 6
+
+
 def test_full_run():
     start = perf_counter()
     profile = load_profile()
