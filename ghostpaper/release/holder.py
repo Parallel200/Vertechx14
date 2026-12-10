@@ -61,17 +61,29 @@ def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = 
     templates = local_pages(app, Path(__file__).resolve().parent / "templates")
     profile = load_profile()
     # The page fetches the schedule so an early approval can be refused without a desk request.
-    details: tuple[str, datetime, tuple[str, ...]] | None = None
+    details: tuple[str, datetime, tuple[str, ...], dict] | None = None
 
     def page(request: Request, message: str = "", code: int = 200) -> HTMLResponse:
         releases = {}
+        approval_counts = {}
+        published = set()
         exam, starts_at = None, None
         if details is not None:
-            exam, starts_at, keys = details
+            exam, starts_at, keys, release_status = details
             for key in keys:
                 slot = release_slot(key)
                 if slot in holder.shares:
                     releases[key] = _share_hash(holder.shares[slot], exam, slot)[:8]
+                    summary = release_status.get(key)
+                    if not isinstance(summary, dict):
+                        continue
+                    if summary.get("published") is True:
+                        published.add(key)
+                    if isinstance(approved := summary.get("approved"), list):
+                        approval_counts[key] = tuple(
+                            sum(isinstance(name, str) and name.startswith(prefix) for name in approved)
+                            for prefix in ("trustee-", "time-service-")
+                        )
         return templates.TemplateResponse(
             request,
             "holder.html",
@@ -81,7 +93,12 @@ def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = 
                 "exam": exam,
                 "starts_at": starts_at,
                 "releases": releases,
+                "published": published,
+                "approval_counts": approval_counts,
+                "thresholds": profile.release,
+                "locked": starts_at is not None and holder.group == TIME_SERVICE and now() < starts_at,
                 "message": message,
+                "refused": code >= 400,
             },
             status_code=code,
         )
@@ -94,7 +111,13 @@ def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = 
             starts_at = datetime.fromisoformat(status["starts_at"])
             if starts_at.tzinfo is None:
                 raise ValueError("missing start time offset")
-            details = status["exam"], starts_at, tuple(status["releases"])
+            releases = status["releases"]
+            details = (
+                status["exam"],
+                starts_at,
+                tuple(releases),
+                releases if isinstance(releases, dict) else {},
+            )
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             details = None
             return page(request, "The release desk is unavailable.", 503)
@@ -106,7 +129,7 @@ def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = 
         current = details
         if current is None:
             return page(request, "Open the holder page to check the release desk first.", 409)
-        exam, starts_at, keys = current
+        exam, starts_at, keys, _ = current
         if holder.group == TIME_SERVICE and now() < starts_at:
             return page(request, early_refusal(holder.name, starts_at), 409)
         slot = release_slot(key)
@@ -116,7 +139,8 @@ def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = 
         try:
             result = send("/approve", {"release": key, "share": share.hex()})
             if result.get("ok") is True:
-                return page(request, f"Approved {key}.")
+                label = "main papers" if key == "main" else f"reserve paper for centre {key}"
+                return page(request, f"Approved {label}.")
             return page(request, result["reason"], 409)
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             return page(request, "The release desk is unavailable.", 503)

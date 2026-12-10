@@ -166,6 +166,21 @@ def test_contingency_release_opens_the_reserve_paper(exam):
     assert "reserve paper" in page.get("/").text
 
 
+def test_operator_page_marks_the_current_step(exam):
+    folder, pins = exam
+    message, _ = release(folder)
+    page = operator(folder)
+    text = page.get("/").text
+    assert 'class="header-context">Exam centre · Exam VTX14 · Centre C002</span>' in text
+    assert '<section aria-current="step">\n    <h2>1. Unlock the paper</h2>' in text
+    assert text.count('<details class="state-locked">') == 3
+    assert text.count('<button class="primary"') == 1
+
+    assert page.post("/unlock", json={"release": message, "pins": pins}).status_code == 200
+    current = page.get("/").text.split('<section aria-current="step">', 1)[1].split("</section>", 1)[0]
+    assert '<button class="primary" data-action="start">Start</button>' in current
+
+
 def test_operator_page_refuses_other_sites(exam):
     page = operator(exam[0])
     assert page.get("/", headers={"Host": "evil.example"}).status_code == 403

@@ -121,12 +121,17 @@ def test_page(exam):
     client = TestClient(
         create_app(ReleaseDesk(exam, now=lambda: START)), base_url="http://127.0.0.1:8070", headers=ORIGIN
     )
-    assert "0 of 3 trustees" in client.get("/").text
+    page = client.get("/").text
+    assert 'class="header-context">Release desk · Exam VTX14</span>' in page
+    assert "0 of 3 trustees · 0 of 2 time services" in page
     for name in TRUSTEES + TIMES:
         reply = client.post("/approve", json=payload(exam, name))
         assert reply.status_code == 200
     page = client.get("/").text
-    assert "Message · 92 bytes" in page and "read out 17 words" in page
+    assert 'class="state-approved">Released</p>' in page
+    words = page.split('<ol class="words">', 1)[1].split("</ol>", 1)[0]
+    assert words.count("<li>") == 17
+    assert "Message · 92 bytes" in page.split("<details>", 1)[1].split("</details>", 1)[0]
     reply = client.post("/approve", json=payload(exam, "trustee-1"))
     assert (reply.status_code, "already approved" in reply.text) == (409, True)
     assert "Reserve paper for centre C002" in client.post("/contingency", data={"centre": "C002"}).text

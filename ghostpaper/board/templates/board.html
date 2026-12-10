@@ -8,36 +8,17 @@
   <link rel="stylesheet" href="/static/demo.css">
 </head>
 <body>
-  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · board</strong>
-    <nav aria-label="Sections"><a href="/#leak">Leak</a><a href="/#uploads">Uploads</a><a href="/#log">Log</a></nav></div></header>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <span class="brand">Ghost Paper</span>
+      <span class="header-context">Board · Exam {{ info.exam }}</span>
+      <nav aria-label="Sections"><a href="/#uploads">Uploads</a><a href="/#leak">Leak tracing</a><a href="/#log">Log</a></nav>
+    </div>
+  </header>
   <main class="wrap">
-    <h1>Exam {{ info.exam }}</h1>
-    <section id="leak">
-      <h2>Trace a leak</h2>
-      <form method="post" action="/leak#leak">
-        <p><label for="leak-text">Paste the leaked questions, in any order</label></p>
-        <p><textarea id="leak-text" name="leak" rows="7" cols="100" required>{{ leak }}</textarea></p>
-        <button>Find the paper</button>
-      </form>
-      {% if trace %}
-      <div role="status">
-        <p>{{ status(trace.found, trace.wording, trace.wording) }}</p>
-        {% for match in trace.papers %}
-        {% if match.reserve %}
-        <p>{{ match.paper }} is a reserve paper held by {{ match.centres|length }} centre{{ '' if match.centres|length == 1 else 's' }}: {{ match.centres|join(', ') }}</p>
-        {% elif match.centres %}
-        <p><strong>{{ match.paper }} was assigned to centre {{ match.centres|join(', ') }}</strong> ·
-          {{ status(match.committed, 'matches the commitment made before the exam', 'does not match the commitment') }}</p>
-        {% else %}
-        <p>{{ match.paper }} was not assigned to a centre.</p>
-        {% endif %}
-        {% endfor %}
-        {% if trace.found %}<p>This shows which paper leaked. It does not prove who leaked it.</p>{% endif %}
-      </div>
-      {% endif %}
-    </section>
+    <h1>Exam board</h1>
     <section id="uploads">
-      <h2>Answer uploads</h2>
+      <h2>Uploads</h2>
       <p>{{ accepted }} accepted · {{ rejected }} rejected</p>
       {% if checks %}
       <div class="table-wrap"><table>
@@ -48,29 +29,60 @@
             <td>{{ check.time[:19]|replace('T', ' ') }}</td>
             <td>{{ check.centre_id or 'unknown' }}</td>
             <td>{{ check.count if check.count is not none else '–' }}</td>
-            <td>{{ status(check.accepted, 'accepted', 'rejected') }}{% if not check.accepted %}: {{ check.reason }}{% endif %}</td>
+            <td><div class="{{ 'state-approved' if check.accepted else 'state-refused' }}">{{ 'Accepted' if check.accepted else 'Rejected · ' ~ check.reason }}</div></td>
           </tr>
           {% endfor %}
         </tbody>
       </table></div>
       {% endif %}
     </section>
+    <section id="leak">
+      <h2>Leak tracing</h2>
+      <form method="post" action="/leak#leak">
+        <p><label for="leak-text">Paste the leaked questions, in any order</label></p>
+        <p><textarea id="leak-text" name="leak" rows="7" cols="100" required>{{ leak }}</textarea></p>
+        <button class="primary">Find the paper</button>
+      </form>
+      {% if trace %}
+      <div class="trace-result" role="status">
+        {% if trace.found %}
+        <h3 class="trace-match">Fits {% if trace.papers|length > 1 %}a mix of {% endif -%}
+          {% for match in trace.papers -%}
+          {{ 'reserve paper' if match.reserve else 'committed paper' if match.committed else 'paper' }} {{ match.paper }}{% if match.centres %} · centre{{ 's' if match.centres|length > 1 else '' }} {{ match.centres|join(', ') }}{% endif %}{% if not loop.last %} and {% endif %}
+          {%- endfor %}</h3>
+        <p>High confidence in the {{ 'combined match' if trace.papers|length > 1 else 'paper match' }}. Treat this as a lead. The match alone cannot establish who leaked it.</p>
+        {% else %}
+        <p class="state-waiting">There is no reliable match for these questions.</p>
+        {% endif %}
+        <details>
+          <summary>Details</summary>
+          <p>{{ trace.wording }}</p>
+          {% for match in trace.papers if not match.reserve %}
+          <p>{{ match.paper }} · {{ status(match.committed, 'matches the commitment made before the exam', 'does not match the commitment') }}</p>
+          {% endfor %}
+        </details>
+      </div>
+      {% endif %}
+    </section>
     <section id="log">
       <h2>Transparency log</h2>
-      <p>{{ log_size }} entries · root {{ hex_value(log_root) }}</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>No.</th><th>Time (UTC)</th><th>Event</th><th>Centre</th></tr></thead>
-        <tbody>
-          {% for event in events %}
-          <tr>
-            <td>{{ event.seq }}</td>
-            <td>{{ event.time[:19]|replace('T', ' ') }}</td>
-            <td>{{ event.type|replace('_', ' ') }}</td>
-            <td>{{ event.data.centre if event.data.centre is defined and event.data.centre is not none else '' }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table></div>
+      <details>
+        <summary>Details</summary>
+        <p>{{ log_size }} entries · root {{ hex_value(log_root) }}</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>No.</th><th>Time (UTC)</th><th>Event</th><th>Centre</th></tr></thead>
+          <tbody>
+            {% for event in events %}
+            <tr>
+              <td>{{ event.seq }}</td>
+              <td>{{ event.time[:19]|replace('T', ' ') }}</td>
+              <td>{{ event.type|replace('_', ' ') }}</td>
+              <td>{{ event.data.centre if event.data.centre is defined and event.data.centre is not none else '' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+      </details>
     </section>
   </main>
 </body>

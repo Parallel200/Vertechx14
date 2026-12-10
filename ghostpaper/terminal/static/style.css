@@ -68,6 +68,7 @@ section, fieldset {
 }
 
 .grid section { margin: 0; }
+.grid fieldset { margin-top: 0; }
 fieldset { min-inline-size: 0; }
 legend { padding-inline: .35rem; font-weight: 700; }
 
@@ -142,7 +143,7 @@ button:disabled, button.primary:disabled {
 .state-locked { color: var(--muted); }
 .state-waiting { color: var(--warn); }
 .state-approved { color: var(--ok); }
-.state-refused { color: var(--bad); }
+.state-refused { color: var(--bad); white-space: pre-line; }
 
 .action, .selected {
   border: 1px solid var(--border);
@@ -154,6 +155,10 @@ button:disabled, button.primary:disabled {
 .selected { border-left: .25rem solid var(--accent); margin: .75rem 0; }
 .question { border-top: 1px solid var(--border); margin: .75rem 0; }
 .message, .record { overflow-wrap: anywhere; }
+#upload-error:empty, #message:empty { margin: 0; padding: 0; border: 0; }
+.trace-result { margin-top: 1rem; }
+.trace-match { font-size: 1.375rem; }
+[aria-current="step"] { border-color: var(--accent); }
 
 details { border-top: 1px solid var(--border); padding-block: .5rem; }
 summary {
@@ -164,6 +169,8 @@ summary {
 }
 
 details > p { margin: .5rem 0; }
+details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.state-locked summary { color: inherit; }
 code { font: .9em ui-monospace, monospace; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; }
 dt { font-weight: 650; }

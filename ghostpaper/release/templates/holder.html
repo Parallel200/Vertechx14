@@ -7,22 +7,45 @@
   <link rel="stylesheet" href="/static/demo.css">
 </head>
 <body>
-  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · holder approval</strong></div></header>
+  {% set role = group|capitalize %}
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <span class="brand">Ghost Paper</span>
+      <span class="header-context">{{ role }}{% if exam %} · Exam {{ exam }}{% endif %}</span>
+    </div>
+  </header>
   <main class="wrap">
-    <h1>{{ name }}</h1>
-    <p>Group · {{ group }}</p>
+    <h1>Who I am</h1>
+    <p>{{ name }} · {{ role }}</p>
     {% if starts_at %}
-    <p>Exam {{ exam }} · Starts {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
+    <p>Exam starts {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
     {% endif %}
-    {% if message %}<p class="selected" role="status">{{ message }}</p>{% endif %}
+    {% if locked %}
+    <p class="state-locked">Locked until {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
+    {% endif %}
+    {% if message %}<p class="{{ 'state-refused' if refused else 'state-approved' }}" role="{{ 'alert' if refused else 'status' }}">{{ message }}</p>{% endif %}
+    <h2>What I'm approving</h2>
     {% for key, fingerprint in releases.items() %}
     <section>
-      <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
-      <p>Share fingerprint · <code>{{ fingerprint }}</code></p>
+      <h3>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h3>
+      {% if key in published %}
+      <p class="state-approved">Released</p>
+      {% else %}
+      {% if key in approval_counts %}
+      {% set trustees, time_services = approval_counts[key] %}
+      <p class="state-waiting">Approvals at last refresh · {{ trustees }} of {{ thresholds.trustee_threshold }} trustees, {{ time_services }} of {{ thresholds.time_service_threshold }} time services</p>
+      {% endif %}
       <form method="post" action="/approve">
-        <button name="release" value="{{ key }}">Approve</button>
+        <button class="primary" name="release" value="{{ key }}"{% if locked %} disabled{% endif %}>Approve</button>
       </form>
+      {% endif %}
+      <details>
+        <summary>Details</summary>
+        <p>Share fingerprint · <code>{{ fingerprint }}</code></p>
+      </details>
     </section>
+    {% else %}
+    <p class="state-waiting">No releases to approve.</p>
     {% endfor %}
     <p><a href="/">Refresh open releases</a></p>
   </main>

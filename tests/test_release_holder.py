@@ -28,9 +28,12 @@ def test_holder_page_shows_only_its_own_fingerprints(exam):
     client = TestClient(desk.create_app(state), base_url=holder.DEFAULT_DESK)
     page = holder_client(exam, "trustee-1", lambda path: client.get(path).json()).get("/")
     assert page.status_code == 200
-    assert "trustee-1" in page.text and "Group · trustee" in page.text
+    assert "trustee-1 · Trustee" in page.text
+    assert 'class="header-context">Trustee · Exam VTX14</span>' in page.text
     assert "VTX14" in page.text and "11 Dec 2026 09:00" in page.text
     assert 'value="main"' in page.text and 'value="C002"' in page.text
+    assert page.text.count('<button class="primary" name="release"') == 2
+    assert "1 of 3 trustees, 0 of 2 time services" in page.text
     for slot in (1, 2):
         own = holder_share(exam, "trustee-1", slot)
         other = holder_share(exam, "trustee-2", slot)
@@ -56,7 +59,10 @@ def test_approval_sends_only_one_share_and_desk_needs_both_groups(exam):
         client = holder_client(exam, name, send)
         assert client.get("/").status_code == 200
         response = client.post("/approve", data={"release": MAIN})
-        assert response.status_code == 200 and "Approved main." in response.text
+        assert (
+            response.status_code == 200
+            and 'class="state-approved" role="status">Approved main papers.' in response.text
+        )
         assert len(sent) == index and set(sent[-1]) == {"release", "share"}
         assert sent[-1]["release"] == MAIN
         assert decode_shares(bytes.fromhex(sent[-1]["share"]), exam="VTX14", slot=1, profile=PROFILE) == [
@@ -64,7 +70,7 @@ def test_approval_sends_only_one_share_and_desk_needs_both_groups(exam):
         ]
         page = desk_client.get("/").text
         assert ("Message · 92 bytes" in page) == (index == 5)
-        assert ("read out 17 words" in page) == (index == 5)
+        assert ("Read out 17 words" in page) == (index == 5)
     assert desk_client.get("/status").json()["releases"][MAIN] == {"approved": names, "published": True}
 
 
@@ -74,9 +80,14 @@ def test_time_service_refuses_early_without_contacting_desk(exam):
         return {"exam": "VTX14", "starts_at": START.isoformat(), "releases": {MAIN: {}}}
 
     with holder_client(exam, TIMES[0], send, now=lambda: START - timedelta(seconds=1)) as client:
-        assert client.get("/").status_code == 200
+        page = client.get("/")
+        assert page.status_code == 200
+        assert 'class="header-context">Time service · Exam VTX14</span>' in page.text
+        assert 'class="state-locked">Locked until 11 Dec 2026 09:00' in page.text
+        assert 'name="release" value="main" disabled' in page.text
         response = client.post("/approve", data={"release": MAIN})
     assert response.status_code == 409
+    assert 'class="state-refused" role="alert"' in response.text
     assert "time-service-1 refuses: the exam starts at 11 Dec 2026 09:00" in response.text
 
 
