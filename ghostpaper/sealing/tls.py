@@ -70,6 +70,20 @@ def issue_hub_certificate(
     return key, cert
 
 
+def save_pair(directory: Path, name: str, key: ec.EllipticCurvePrivateKey, cert: x509.Certificate) -> None:
+    """Write a new `name.pem` and an owner-only `name.key`."""
+    (directory / f"{name}.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    fd = os.open(directory / f"{name}.key", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as file:
+        file.write(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        )
+
+
 def write_certificates(directory: Path) -> None:
     paths = [directory / name for name in ("board-ca.pem", "board-ca.key", "hub.pem", "hub.key")]
     if all(path.is_file() for path in paths):
@@ -80,17 +94,8 @@ def write_certificates(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as temporary:
         staging = Path(temporary)
-        for name, key, cert in (("board-ca", ca_key, ca), ("hub", hub_key, hub)):
-            (staging / f"{name}.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-            fd = os.open(staging / f"{name}.key", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as file:
-                file.write(
-                    key.private_bytes(
-                        serialization.Encoding.PEM,
-                        serialization.PrivateFormat.PKCS8,
-                        serialization.NoEncryption(),
-                    )
-                )
+        save_pair(staging, "board-ca", ca_key, ca)
+        save_pair(staging, "hub", hub_key, hub)
         # Replace any existing files first so an interrupted write still leaves an incomplete set.
         for path in sorted(paths, key=Path.is_file, reverse=True):
             (staging / path.name).replace(path)
