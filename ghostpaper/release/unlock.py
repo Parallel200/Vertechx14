@@ -9,7 +9,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from ghostpaper.profile import Profile
-from ghostpaper.release.shares import combine, decode_shares
+from ghostpaper.release.code import decode_code
+from ghostpaper.release.shares import combine, decode_shares, exam_tag
 from ghostpaper.sealing.package import Manifest, Package, check_release_secret, open_package
 
 
@@ -48,6 +49,32 @@ def unlock(
         for share in decode_shares(message, exam=exam, slot=slot, profile=profile)
     )
     R = combine(entries, manifest["share_hashes"], exam, slot, profile)
+    return unlock_with_release(package, manifest, R, hub=hub, pins=pins)
+
+
+def unlock_with_code(
+    package: Package,
+    manifest: Manifest,
+    code: bytes,
+    *,
+    hub: HubState,
+    pins: tuple[str, ...],
+) -> bytes:
+    tag, slot, R = decode_code(code)
+    if tag != exam_tag(manifest["exam"]) or slot != manifest["slot"]:
+        raise ValueError("release code is for a different exam or slot")
+    return unlock_with_release(package, manifest, R, hub=hub, pins=pins)
+
+
+def unlock_with_release(
+    package: Package,
+    manifest: Manifest,
+    R: bytes,
+    *,
+    hub: HubState,
+    pins: tuple[str, ...],
+) -> bytes:
+    """Open a paper with an already reconstructed release and both PINs."""
     check_release_secret(R, manifest)
     _verify_pins(hub.pin_hashes, pins)
     return open_package(

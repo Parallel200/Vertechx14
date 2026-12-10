@@ -4,12 +4,14 @@ import pytest
 from argon2 import PasswordHasher
 
 from ghostpaper.profile import Profile, load_profile
+from ghostpaper.release.code import code_to_words, encode_code, words_to_code
 from ghostpaper.release.shares import Share, combine, deal, decode_shares, encode_shares
-from ghostpaper.release.unlock import HubState, unlock
+from ghostpaper.release.unlock import HubState, unlock, unlock_with_code, unlock_with_release
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import Manifest, Package, seal
 
 PAPER = b"Centre 42 exam paper"
+CONTINGENCY_PAPER = b"Centre 42 contingency exam paper"
 PINS = ("1234", "5678")
 
 
@@ -30,32 +32,49 @@ class Scenario:
     def open(self, *messages: bytes, pins=PINS) -> bytes:
         return unlock(self.package, self.manifest, messages, profile=self.profile, hub=self.hub, pins=pins)
 
+    def open_code(self, code: bytes, pins=PINS) -> bytes:
+        return unlock_with_code(self.package, self.manifest, code, hub=self.hub, pins=pins)
+
 
 @pytest.fixture(scope="module")
-def scenario():
+def papers():
     profile = load_profile()
-    exam, slot, centre = profile.exam.id, 1, 42
-    R, trustees, time_services, share_hashes = deal(profile, exam, slot)
+    exam, centre = profile.exam.id, 42
     device_key, board_key = generate_device_key(), generate_board_key()
-    package, manifest = seal(
-        PAPER,
-        R=R,
-        device_pub=device_key.public_key(),
-        exam=exam,
-        slot=slot,
-        centre=centre,
-        version=1,
-        board_key=board_key,
-        share_hashes=share_hashes,
-    )
     hasher = PasswordHasher()
     hub = HubState(centre, device_key, board_key.public_key(), (hasher.hash(PINS[0]), hasher.hash(PINS[1])))
-    return Scenario(profile, package, manifest, trustees, time_services, hub)
+    scenarios = []
+    for slot, paper in enumerate((PAPER, CONTINGENCY_PAPER), start=1):
+        R, trustees, time_services, share_hashes = deal(profile, exam, slot)
+        package, manifest = seal(
+            paper,
+            R=R,
+            device_pub=device_key.public_key(),
+            exam=exam,
+            slot=slot,
+            centre=centre,
+            version=1,
+            board_key=board_key,
+            share_hashes=share_hashes,
+        )
+        scenarios.append(Scenario(profile, package, manifest, trustees, time_services, hub))
+    return scenarios
+
+
+@pytest.fixture
+def scenario(papers):
+    return papers[0]
 
 
 @pytest.fixture
 def quorum(scenario):
     return scenario.trustees[-3:] + scenario.time_services[-2:]
+
+
+@pytest.fixture
+def released_secret(scenario, quorum):
+    manifest = scenario.manifest
+    return combine(quorum, manifest["share_hashes"], manifest["exam"], manifest["slot"], scenario.profile)
 
 
 def test_quorum_opens_paper_in_92_bytes(scenario, quorum):
@@ -126,3 +145,40 @@ def test_deal_and_combine_follow_profile_thresholds(scenario):
 def test_wrong_or_single_pin_fails(scenario, quorum, pins, error):
     with pytest.raises(ValueError, match=error):
         scenario.open(scenario.message(quorum), pins=pins)
+
+
+def test_typed_words_open_the_paper(scenario, released_secret):
+    code = encode_code(released_secret, scenario.manifest["exam"], scenario.manifest["slot"])
+    typed_words = " ".join(code_to_words(code))
+    assert scenario.open_code(words_to_code(typed_words)) == PAPER
+    with pytest.raises(ValueError, match="two PINs"):
+        scenario.open_code(code, pins=PINS[:1])
+    with pytest.raises(ValueError, match="PIN verification"):
+        scenario.open_code(code, pins=(PINS[0], "0000"))
+
+
+@pytest.mark.parametrize("changed_field", ["exam", "slot"])
+def test_code_for_another_exam_or_slot_fails(scenario, released_secret, changed_field):
+    context = {"exam": scenario.manifest["exam"], "slot": scenario.manifest["slot"]}
+    context[changed_field] = "OTHER" if changed_field == "exam" else 2
+    code = encode_code(released_secret, **context)
+    with pytest.raises(ValueError, match="different exam or slot"):
+        scenario.open_code(code)
+
+
+def test_contingency_requires_its_own_quorum_and_release(papers, released_secret):
+    _, contingency = papers
+    trustees, time_services = contingency.trustees[:3], contingency.time_services[:2]
+    with pytest.raises(ValueError, match="at least 3 trustee"):
+        contingency.open(contingency.message(trustees[:2] + time_services))
+    with pytest.raises(ValueError, match="at least 2 time service"):
+        contingency.open(contingency.message(trustees + time_services[:1]))
+    assert contingency.open(contingency.message(trustees + time_services)) == CONTINGENCY_PAPER
+
+    with pytest.raises(ValueError, match="release secret does not match"):
+        unlock_with_release(
+            contingency.package, contingency.manifest, released_secret, hub=contingency.hub, pins=PINS
+        )
+    code = encode_code(released_secret, contingency.manifest["exam"], contingency.manifest["slot"])
+    with pytest.raises(ValueError, match="release secret does not match"):
+        contingency.open_code(code)
