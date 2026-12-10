@@ -352,8 +352,8 @@ delete the rest.
 
 ```
 exam/exam.json                exam id, number of centres, starts_at (ISO 8601 with a UTC offset)
-exam/board/                   board.key board.pub papers.json assignments.json commitment.json
-                              share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
+exam/board/                   board.key board.pub papers.json assignments.json contingency.json
+                              commitment.json share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
 exam/holders/                 trustee-1..5.json  time-service-1..3.json
 exam/centres/C042/            exam.json board.pub device.key hub.key pins.json terminal-manifest.json
                               package.json manifest.json contingency/{package,manifest}.json
@@ -368,6 +368,7 @@ exam/centres/C042/            exam.json board.pub device.key hub.key pins.json t
 | `share-hashes.json` | Slot number to the holder hashes that are also in every signed manifest |
 | `package.json`, `manifest.json` | Output of `seal`. The centre's main paper is slot 1 |
 | `contingency/` | The centre's reserve paper, slot 2. It needs its own release |
+| `contingency.json` | Reserve paper id to the centres that hold it. Several centres share one |
 | `commitment.json` | Private: contains the salts. See [Assignment commitment](#assignment-commitment) |
 
 The hub adds `answers.sqlite` and its own `translog.jsonl` to its centre folder.

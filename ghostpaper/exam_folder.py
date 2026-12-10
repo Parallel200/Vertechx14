@@ -133,6 +133,7 @@ class BoardFolder:
     info: ExamInfo
     papers: list[dict]
     assignments: list[dict]
+    contingency: dict[str, list[str]]  # reserve paper id -> centres that hold it
     commitment: Commitment
     share_hashes: dict[int, dict[str, str]]  # slot -> holder -> hash, as in every signed manifest
 
@@ -155,6 +156,7 @@ def load_board(exam_folder: Path) -> BoardFolder:
         info=ExamInfo.load(exam_folder / "exam.json"),
         papers=_read(path / "papers.json"),
         assignments=_read(path / "assignments.json"),
+        contingency=_read(path / "contingency.json"),
         commitment=load_commitment(path / "commitment.json"),
         share_hashes={int(slot): hashes for slot, hashes in _read(path / "share-hashes.json").items()},
     )
