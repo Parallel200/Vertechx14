@@ -1,0 +1,38 @@
+import json
+
+import benchmark
+import pytest
+
+
+def test_seal_reports_every_case():
+    rows = benchmark.benchmark_seal(required=3, national=5, stretch=7)
+    assert [row["Centres"] for row in rows] == [3, 3, 5, 7, 5]
+    assert all(row["Package KB (mean)"] > row["Paper KB (mean)"] for row in rows)
+
+
+def test_release_message_is_the_same_size_and_opens_every_package():
+    rows = benchmark.benchmark_release(required=2, national=4, stretch=20)
+    assert [row["Centres that opened their paper"] for row in rows] == [2, 4, 20]
+    assert {(row["Share message bytes"], row["Release code bytes"]) for row in rows} == {(92, 23)}
+
+
+def test_results_merge_and_render(tmp_path, monkeypatch):
+    monkeypatch.setitem(benchmark.PARTS, "seal", ("Sealing", lambda: [{"Centres": 5400}]))
+    monkeypatch.setitem(
+        benchmark.PARTS,
+        "unlock",
+        ("Unlocking", lambda: benchmark.benchmark_unlock(combine_runs=5, unlock_runs=2)),
+    )
+    benchmark.main(["seal", "--out", str(tmp_path)])
+    benchmark.main(["unlock", "--out", str(tmp_path)])
+    results = json.loads((tmp_path / "benchmark.json").read_text())
+    assert results.keys() == {"seal", "unlock"}
+    assert results["seal"]["machine"]["threads"] > 0
+    report = (tmp_path / "benchmark.md").read_text()
+    assert "| 5,400 |" in report
+    assert "Full unlock from shares" in report
+
+
+def test_unknown_part_is_rejected():
+    with pytest.raises(SystemExit):
+        benchmark.main(["nonsense"])
