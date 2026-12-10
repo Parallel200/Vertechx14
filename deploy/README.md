@@ -1,3 +1,53 @@
 # Deployment
 
-Docker Compose for local runs and Terraform for AWS (see #12). Nothing here holds credentials.
+## Run locally
+
+With Docker and the Compose plugin installed, run this from the repo root.
+
+```bash
+DOMAIN=localhost docker compose up -d --build
+docker compose ps
+```
+
+Open [board.localhost](https://board.localhost/health) and [hub.localhost](https://hub.localhost/health). To trust the local HTTPS certificate in your browser, export Caddy's root certificate and import it into your browser or OS trust store. For a terminal check, pass it directly to `curl`.
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/ghostpaper-local-ca.crt
+curl --cacert /tmp/ghostpaper-local-ca.crt https://board.localhost/health
+curl --cacert /tmp/ghostpaper-local-ca.crt https://hub.localhost/health
+docker compose down
+```
+
+## Deploy on AWS
+
+Use Terraform 1.5 or later, AWS credentials for the target account, and a region with a default VPC and public default subnet. Push or merge the deployment files before deploying. The instance clones the public repository at `git_ref`, which defaults to `main`.
+
+```bash
+cd deploy/terraform
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform apply
+terraform output
+```
+
+The outputs include both HTTPS URLs and the instance ID. First boot builds the containers, and Caddy requests Let's Encrypt certificates for the Elastic IP's `sslip.io` hostnames. If Let's Encrypt hits a shared rate limit, Caddy can fall back to ZeroSSL. Allow a few minutes after `apply`, then verify both routes. [Caddy issuer fallback](https://caddyserver.com/docs/automatic-https#issuer-fallback)
+
+```bash
+curl -fsS "$(terraform output -raw board_url)/health"
+curl -fsS "$(terraform output -raw hub_url)/health"
+```
+
+The main charges are one `t4g.small`, its 16 GB gp3 root disk, and one public IPv4 address. Use demo data and run `terraform destroy` from `deploy/terraform` after judging. Keep the local Terraform state until destroy finishes.
+
+## Redeploy after merging to main
+
+From `deploy/terraform`, send a Systems Manager Run Command. Set `--region` to match `terraform.tfvars`.
+
+```bash
+aws ssm send-command --region ap-south-1 \
+  --instance-ids "$(terraform output -raw instance_id)" \
+  --document-name AWS-RunShellScript \
+  --parameters '{"commands":["set -eu","cd /opt/ghostpaper","git fetch --depth 1 origin main","git checkout --detach FETCH_HEAD","docker compose up -d --build --force-recreate"]}'
+```
+
+Check the command status in Systems Manager, then repeat the two HTTPS checks. For first-boot errors, inspect `/var/log/cloud-init-output.log` through Session Manager. To deploy a different branch or tag, change `git_ref` in `terraform.tfvars` and run `terraform apply` again. This replaces the instance and its disk while retaining the Elastic IP.

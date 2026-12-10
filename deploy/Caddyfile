@@ -1,0 +1,7 @@
+board.{$DOMAIN} {
+	reverse_proxy board:8000
+}
+
+hub.{$DOMAIN} {
+	reverse_proxy hub:8001
+}
