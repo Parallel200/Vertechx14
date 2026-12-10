@@ -288,9 +288,9 @@ centre as soon as the release secret matches, before the PIN check.
 
 The seal, assignment, release, unlock, attestation, and close events exclude
 candidate IDs, terminal IDs, release secrets, share values, PINs, paper text,
-answers, salts, and paper IDs. Board upload rejection reasons can include candidate
-IDs. `release_hash` and `message_sha256` cover at least 128 bits of random secret
-material from the release or shares.
+answers, salts, and paper IDs. Board upload reasons leave out candidate IDs too; the
+board's private audit log keeps the full reason. `release_hash` and `message_sha256`
+cover at least 128 bits of random secret material from the release or shares.
 
 `answers_committed` is written after the database commits the first close. If the
 append fails, the exam stays closed and the event must be added by hand.

@@ -10,7 +10,7 @@ from ghostpaper.board.accepted import AcceptedRecords
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
 from ghostpaper.integrity.merkle import merkle_root
-from ghostpaper.integrity.sheets import decode_sheet, verify_sheet_signature
+from ghostpaper.integrity.sheets import CandidateError, decode_sheet, verify_sheet_signature
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.release.shares import exam_tag
 
@@ -31,8 +31,14 @@ def audit_upload(audit: AuditLog | None, result: UploadResult, record: bytes | N
 
 
 def log_upload(
-    audit: AuditLog | None, translog: TransparencyLog | None, result: UploadResult, record: bytes | None
+    audit: AuditLog | None,
+    translog: TransparencyLog | None,
+    result: UploadResult,
+    record: bytes | None,
+    *,
+    public_reason: str | None = None,
 ) -> None:
+    """Log a check. `public_reason` replaces a reason that names a candidate in the public log."""
     audit_upload(audit, result, record)
     if translog is not None:
         translog.append(
@@ -42,7 +48,7 @@ def log_upload(
                 "count": result.count,
                 "root": result.root,
                 "record_sha256": sha256(record).hexdigest() if isinstance(record, bytes) else None,
-                "reason": result.reason,
+                "reason": public_reason or result.reason,
             },
         )
 
@@ -85,7 +91,7 @@ def _check_upload(
         if terminal_keys is not None:
             terminal_key = terminal_keys.get(candidate_id)
             if terminal_key is None:
-                raise ValueError(f"unknown candidate {candidate_id}")
+                raise CandidateError("unknown candidate", f"unknown candidate {candidate_id}")
             verify_sheet_signature(candidate_id, sheet_bytes, entry["signature"], terminal_key)
         sheets[candidate_id] = sheet_bytes
     if len(sheets) != record.count:
@@ -107,7 +113,7 @@ def verify_upload(
     accepted: AcceptedRecords | None = None,
     translog: TransparencyLog | None = None,
 ) -> UploadResult:
-    parsed = None
+    parsed = public_reason = None
     try:
         parsed = parse_record(record)
         _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys)
@@ -115,6 +121,8 @@ def verify_upload(
             accepted.keep(parsed, record)
     except ValueError as exc:
         passed, reason = False, str(exc)
+        if isinstance(exc, CandidateError):
+            public_reason = exc.public
     else:
         passed, reason = True, "upload matches the hub's signed close record"
 
@@ -122,5 +130,5 @@ def verify_upload(
         result = UploadResult(passed, reason)
     else:
         result = UploadResult(passed, reason, centre_label(parsed.centre), parsed.count, parsed.root.hex())
-    log_upload(audit, translog, result, record)
+    log_upload(audit, translog, result, record, public_reason=public_reason)
     return result
