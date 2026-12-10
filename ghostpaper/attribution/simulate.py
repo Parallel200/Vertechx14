@@ -93,7 +93,18 @@ class LeakSimulator:
             offset = self.rng.randint(1, 97)
             return f" given {2 + (int(first) - 2 + offset) % 98}{separator}{second}"
 
-        return _FACTS.sub(replace, text, count=1)
+        changed, count = _FACTS.subn(replace, text, count=1)
+        if count:
+            return changed
+        # Uploaded questions can put numbers anywhere in the stem.
+        numbers = list(re.finditer(r"\d+", text))
+        if not numbers:
+            raise ValueError("Fact corruption requires a numeric question stem")
+        selected = numbers[:2] if invented else numbers[:1]
+        for match in reversed(selected):
+            offset = self.rng.randint(101, 999) if invented else self.rng.randint(1, 97)
+            text = text[: match.start()] + str(int(match[0]) + offset) + text[match.end() :]
+        return text
 
     def _paraphrase(self, text: str) -> str:
         stem = re.sub(r"^\[[^\]]+\] | \(item \d+\)\.$", "", text)
@@ -108,10 +119,13 @@ class LeakSimulator:
 
     def _ocr(self, text: str) -> tuple[str, int]:
         # Keep labels and numeric facts intact. One adjacent swap changes two characters.
-        verb = text.index("]") + 2
+        label = re.match(r"^\[[^\]]+\] ", text)
+        verb = label.end() if label else 0
+        facts = text.find(" given ", verb)
+        end = facts if facts != -1 else len(text)
         positions = [
             index
-            for index in range(verb, text.index(" given ") - 1)
+            for index in range(verb, end - 1)
             if text[index : index + 2].isalpha() and text[index] != text[index + 1]
         ]
         index = self.rng.choice(positions)

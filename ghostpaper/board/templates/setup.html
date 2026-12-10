@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up an exam · Ghost Paper</title>
+  <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/setup.js" defer></script>
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · setup</strong></div></header>
+  <main class="wrap">
+    {% if pins %}
+      <h1>Exam created</h1>
+      <p>Folder <code>{{ folder }}</code></p>
+      <p><strong>Record these PINs now. They are shown once and are not stored.</strong></p>
+      <table>
+        <thead><tr><th>Centre</th><th>Official 1 PIN</th><th>Official 2 PIN</th></tr></thead>
+        <tbody>
+          {% for centre, pair in pins.items() %}
+          <tr><th scope="row">{{ centre }}</th><td>{{ pair[0] }}</td><td>{{ pair[1] }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <h2>Start the board, release desk and first centre</h2>
+      <p>Run each command in its own terminal.</p>
+      <pre>GHOSTPAPER_PROFILE={{ quoted_profile }} uv run python -m ghostpaper.board {{ quoted_folder }}
+GHOSTPAPER_PROFILE={{ quoted_profile }} uv run python -m ghostpaper.release.desk {{ quoted_folder }}
+GHOSTPAPER_PROFILE={{ quoted_profile }} uv run python -m ghostpaper.hub --centre {{ quoted_centre }}</pre>
+      <p><a href="/">Set up another exam</a></p>
+    {% else %}
+      {% set values = form|default({}) %}
+      <h1>Set up an exam</h1>
+      {% if error %}<pre role="alert">{{ error }}</pre>{% endif %}
+      <form method="post" data-max-bytes="{{ max_bytes }}">
+        <input type="hidden" name="csrf_token" value="{{ token }}">
+        <input type="hidden" name="extension">
+        <input type="hidden" name="questions">
+        <p><label>Exam folder name <input name="folder" required maxlength="64" value="{{ values.get('folder', '') }}"></label></p>
+        <p><label>Profile
+          <select name="profile">
+            <option value="default">Default</option>
+            <option value="sample"{% if values.get('profile') == 'sample' %} selected{% endif %}>Sample</option>
+          </select>
+        </label></p>
+        <p><label>Centres <input name="centres" type="number" min="1" required value="{{ values.get('centres', 5) }}"></label></p>
+        <p><label>Candidates per centre <input name="candidates" type="number" min="1" max="999" required value="{{ values.get('candidates', 2) }}"></label></p>
+        <p><label>Start time (local) <input name="start" type="datetime-local" required value="{{ values.get('start', start) }}"></label></p>
+        <p><label>Question file (optional, CSV or JSONL, up to 2 MiB)
+          <input id="question-file" type="file" accept=".csv,.jsonl" disabled>
+        </label></p>
+        <p>With no file, the Default profile uses generated questions and the Sample profile uses the bundled sample.</p>
+        <noscript><p>Enable JavaScript to upload a question file.</p></noscript>
+        <p id="upload-error" role="alert"></p>
+        <button>Create exam</button>
+      </form>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+# Exam profile: every fixed condition lives here, so the same code serves other exams.
+# Small public sample with five topics and one main paper per centre.
+
+[exam]
+id = "SAMPLE1"
+name = "Sample maths and science exam"
+mode = "per-centre"        # per-centre | few-sets | national
+tiers = 1                  # difficulty tiers (1 = all papers equally balanced)
+
+[centres]
+count = 5
+offline_fraction = 0.20    # share of centres offline at release time
+
+[bank]
+items = 300
+topics = 5
+setters = 10
+items_per_setter = 30
+reserve_per_topic = 12     # held back for contingency papers
+
+[paper]
+questions = 20
+per_topic = 4
+marks_each = 1
+max_per_setter = 4
+max_pairwise_overlap = 4   # main papers only
+max_score_spread = 0.5     # marks, at abilities -1, 0, +1
+
+[release]
+trustees = 5
+trustee_threshold = 3
+time_services = 3
+time_service_threshold = 2
+max_offline_payload_bytes = 200

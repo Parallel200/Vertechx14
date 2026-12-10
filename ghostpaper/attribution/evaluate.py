@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from math import sqrt
 from pathlib import Path
 
-from ghostpaper.bank import Bank, make_bank
+from ghostpaper.bank import Bank, load_questions, make_bank
 from ghostpaper.generator import GenConfig, Generator
 from ghostpaper.integrity.commitment import Commitment, commit, to_public
 from ghostpaper.profile import load_profile
@@ -131,13 +131,18 @@ def _rate(k: int, n: int) -> str:
 def write_report(results: dict, out: Path) -> None:
     """Write the split results and the frozen evaluation settings as Markdown."""
     settings = results["settings"]
+    bank_description = (
+        f"All splits use the question file `{settings['questions']}` and profile `{settings['profile']}`. "
+        if "questions" in settings
+        else f"All splits use bank seed {settings['bank_seed']}. "
+    )
     lines = [
         "# Leak simulator and held-out evaluation",
         "",
         f"Each split samples {settings['per_kind']} leaks per kind against "
         f"{settings['main_papers']} main papers and {settings['contingency_papers']} contingency papers. "
-        f"All splits use bank seed {settings['bank_seed']}. "
-        f"The default is {DEFAULT_PER_KIND} leaks per kind to keep the full-paper evaluation practical.",
+        + bank_description
+        + f"The default is {DEFAULT_PER_KIND} leaks per kind to keep the full-paper evaluation practical.",
         "",
         "A **correct** outcome fits the full source set or abstains when abstention is expected. "
         "A mixed leak is **partial** when the fit names a nonempty proper subset of its source papers. "
@@ -151,6 +156,14 @@ def write_report(results: dict, out: Path) -> None:
         "",
         "![Overall false-accusation and abstention rates](false_accusations.svg)",
     ]
+    if "questions" in settings:
+        lines.extend(
+            [
+                "",
+                "The simulator edits numeric facts and introduces OCR errors in the question stems, "
+                "including stems without the generated bank's labels or wording.",
+            ]
+        )
     for split in ("test_a", "test_b", "dev"):
         data = results["splits"][split]
         start, stop = data["leak_seed_range"]
@@ -188,8 +201,8 @@ def write_report(results: dict, out: Path) -> None:
             "",
             "## Frozen pipeline",
             "",
-            "The dev split corresponds to the paper seed and leak-seed window used for threshold "
-            "setting. Both held-out splits run the existing matcher, confidence scorer, answer-key matcher "
+            "The dev split reuses the paper seed and leak-seed window from threshold setting. "
+            "Both held-out splits run the existing matcher, confidence scorer, answer-key matcher "
             "and claim check with the same constants. The evaluation uses neither held-out split for tuning.",
             "",
         ]
@@ -352,15 +365,21 @@ def write_charts(results: dict, out: Path) -> None:
         plt.close(fig)
 
 
-def run(per_kind: int, n_papers: int | None = None) -> dict:
+def run(
+    per_kind: int,
+    n_papers: int | None = None,
+    *,
+    profile_path: Path | None = None,
+    questions: Path | None = None,
+) -> dict:
     """Run both held-out splits and the development reference."""
-    profile = load_profile()
+    profile = load_profile(profile_path)
     main_count = profile.centres.count if n_papers is None else n_papers
-    bank = make_bank(BANK_SEED, profile)
+    bank = load_questions(questions, profile) if questions is not None else make_bank(BANK_SEED, profile)
     results = {
         "settings": {
             "profile": profile.exam.id,
-            "bank_seed": BANK_SEED,
+            **({"questions": str(questions)} if questions is not None else {"bank_seed": BANK_SEED}),
             "main_papers": main_count,
             "per_kind": per_kind,
             "overlap_cap": profile.paper.max_pairwise_overlap,
@@ -412,12 +431,14 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("docs/evaluation"))
     parser.add_argument("--per-kind", type=int, default=DEFAULT_PER_KIND)
     parser.add_argument("--papers", type=int, help="Override the profile's main-paper count (minimum 3)")
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--questions", type=Path)
     args = parser.parse_args()
     if args.per_kind < 1:
         parser.error("--per-kind must be positive")
     if args.papers is not None and args.papers < 3:
         parser.error("--papers must be at least 3")
-    results = run(args.per_kind, args.papers)
+    results = run(args.per_kind, args.papers, profile_path=args.profile, questions=args.questions)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     write_report(results, args.out)

@@ -69,8 +69,9 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 
 ## Known limits
 
-- The bank and leaks are synthetic. The web demo uses 60 main papers per seed plus contingency papers. The fairness gate measures expected scores under the model. See [demo notes](docs/demo.md) and [evaluation limits](docs/evaluation/report.md#limits).
+- The default bank is synthetic. The web demo uses the readable sample bank with five main papers per seed plus contingency papers. The evaluation uses simulated leaks. The fairness gate measures expected scores under the model. See [demo notes](docs/demo.md) and [evaluation limits](docs/evaluation/report.md#limits).
 - Each held-out split had 7 false accusations in 440 simulated cases (1.6%, Wilson 95% interval 0.77%–3.25%). All were shared-question-only or setter-memory cases. A fit cannot establish who leaked a paper. See [evaluation results](docs/evaluation/report.md) and [attribution notes](docs/attribution.md).
+- With the readable sample and the same matcher thresholds, false accusations rose to 16 of 440 (3.6%) in Test A and 17 of 440 (3.9%) in Test B. See the [sample evaluation](docs/evaluation/sample/report.md).
 - If both external trustees are unavailable, valid checkpoints pause. Witnesses can detect a rewrite relative to retained history. A checkpoint covers recorded events only. See [checkpoint format](docs/formats.md#transparency-log).
 - Boot checks cover what started. A runtime compromise can escape them. The file-check fallback trusts the terminal’s reported measurement and can be fooled by a terminal that controls its signing key. The terminal's verified-boot demo uses a software TPM. The AWS hub test used NitroTPM, but its instances are deleted and its key does not yet take part in unlocking. See [terminal OS limits](os/README.md#limits), [AWS run limits](docs/kms-release.md#what-this-does-not-show) and [file-check limits](os/README.md#file-check-fallback).
 - Setup sees every paper, key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each candidate key to its own exam PC and delete it from the setup machine.
@@ -90,20 +91,23 @@ One laptop plays every role here, and no network is needed after `uv sync`. Use 
 
 ```bash
 uv sync
-uv run python -m ghostpaper.setup exam --centres 5
+uv run python -m ghostpaper.setup exam --centres 5 \
+  --profile profiles/sample.toml --questions samples/questions.csv
 ```
+
+Or run `uv run python -m ghostpaper.setup page --base-dir .` and open <http://127.0.0.1:8050>. Enter `exam`, choose **Sample**, set the centre count, candidates per centre and local start time, then select **Create exam**. Upload a CSV or JSONL to use your own questions. With no file selected, **Sample** uses the bundled questions and **Default** generates questions. Record both PINs for `C001` before leaving the result page. Stop the setup server once the folder is created.
 
 **2. Board and release desk: start.** Run each in its own shell.
 
 ```bash
-uv run python -m ghostpaper.board exam          # board page: http://127.0.0.1:8060
-uv run python -m ghostpaper.release.desk exam   # release desk: http://127.0.0.1:8070
+GHOSTPAPER_PROFILE=exam/board/profile.toml uv run python -m ghostpaper.board exam  # board page: http://127.0.0.1:8060
+GHOSTPAPER_PROFILE=exam/board/profile.toml uv run python -m ghostpaper.release.desk exam  # release desk: http://127.0.0.1:8070
 ```
 
 **3. Centre: start the hub** in a third shell, then open the operator page at <http://127.0.0.1:8003>.
 
 ```bash
-uv run python -m ghostpaper.hub --centre exam/centres/C001
+GHOSTPAPER_PROFILE=exam/board/profile.toml uv run python -m ghostpaper.hub --centre exam/centres/C001
 ```
 
 For a locked exam PC, build the image with the exam’s `board/tls/board-ca.pem` in `os/tls/`. Before starting the board or hubs, enroll the TPM keys and approve the reference boot with `uv run python -m ghostpaper.setup boot exam --pcr-digest HEX --tpm-keys DIR`. Start the hub with `--check boot` and use the image for step 6. The file check is still the default. [Terminal OS build instructions](os/README.md)

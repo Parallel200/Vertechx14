@@ -5,20 +5,30 @@ docs/formats.md under "Exam folder".
 """
 
 import argparse
+import base64
 import json
 import os
+import re
+import shlex
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from secrets import randbelow, randbits
+from secrets import compare_digest, randbelow, randbits, token_urlsafe
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+from threading import Lock
+from urllib.parse import parse_qsl
 
 from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 
-from ghostpaper.bank import Bank, make_bank
+from ghostpaper.bank import Bank, load_questions, make_bank
+from ghostpaper.bank.csvbank import SAMPLE_PROFILE, SAMPLE_QUESTIONS, validate_pools
 from ghostpaper.board.keys import KeyRegistry
 from ghostpaper.board.uploads import centre_label
 from ghostpaper.boot import load_tpm_keys
@@ -27,6 +37,7 @@ from ghostpaper.exam_paper import encode_paper
 from ghostpaper.generator import GenConfig, Generator, check
 from ghostpaper.integrity.commitment import commit, save_commitment
 from ghostpaper.integrity.translog import TransparencyLog
+from ghostpaper.localweb import local_pages
 from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.shares import deal
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key, load_board_key, save_key
@@ -37,6 +48,10 @@ from ghostpaper.terminal.exam import DIRECTORY
 
 BUILD_ATTEMPTS = 5
 PIN_DIGITS = 6
+MAX_QUESTION_BYTES = 2 * 1024 * 1024
+MAX_FORM_BYTES = 4 * ((MAX_QUESTION_BYTES + 2) // 3) + 4096
+UPLOAD_LIMIT = "Question file must be at most 2 MiB."
+CSRF_COOKIE = "ghostpaper_setup_csrf"
 
 type Pins = tuple[str, str]
 
@@ -57,7 +72,8 @@ def build_papers(bank: Bank, profile: Profile, centres: int) -> list[dict]:
         report = check(papers, bank, profile)
         if report["passed"]:
             return papers
-    raise RuntimeError(f"no balanced paper set in {BUILD_ATTEMPTS} attempts: {report['failures'][0]}")
+    failures = "\n".join(report["failures"])
+    raise RuntimeError(f"no balanced paper set in {BUILD_ATTEMPTS} attempts:\n{failures}")
 
 
 def make_pins() -> Pins:
@@ -66,7 +82,13 @@ def make_pins() -> Pins:
 
 
 def build(
-    folder: Path, profile: Profile, centres: int, candidates: int, starts_at: datetime
+    folder: Path,
+    profile: Profile,
+    centres: int,
+    candidates: int,
+    starts_at: datetime,
+    *,
+    bank: Bank | None = None,
 ) -> dict[str, Pins]:
     """Write the exam into the empty `folder` and return each centre's two PINs."""
     exam = profile.exam.id
@@ -76,9 +98,11 @@ def build(
     for path in (board / "tls", folder / "holders"):
         path.mkdir(parents=True)
 
-    bank = make_bank(0, profile)
+    bank = bank if bank is not None else make_bank(0, profile)
     papers = build_papers(bank, profile, centres)
     reserve = [paper for paper in papers if paper["kind"] == "contingency"]
+    if not reserve:
+        raise ValueError("profile must provide enough reserve questions per topic for a contingency paper")
     labels = [centre_label(number) for number in range(1, centres + 1)]
     assignments = [
         {"centre_id": label, "paper_id": paper["paper_id"], "version": 1}
@@ -174,17 +198,47 @@ def build(
 
 
 def setup(
-    folder: Path, *, centres: int, candidates: int, starts_at: datetime, profile: Profile | None = None
+    folder: Path,
+    *,
+    centres: int,
+    candidates: int,
+    starts_at: datetime,
+    profile: Profile | None = None,
+    questions: Path | None = None,
 ) -> dict[str, Pins]:
     """Create `folder` with a complete exam, or leave nothing behind if any step fails."""
-    if folder.exists():
+    if folder.exists() or folder.is_symlink():
         raise ValueError(f"{folder} already exists; choose a new folder")
     profile = profile if profile is not None else load_profile()
+    if not 1 <= centres <= profile.centres.count:
+        raise ValueError(f"centres must be from 1 to {profile.centres.count}")
+    if not 1 <= candidates <= 999:
+        raise ValueError("candidates per centre must be from 1 to 999")
     folder.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder.parent, prefix=f".{folder.name}-") as temporary:
         staging = Path(temporary) / "exam"
-        staging.mkdir()
-        pins = build(staging, profile, centres, candidates, starts_at)
+        staging.mkdir(mode=0o700)
+        board = staging / "board"
+        board.mkdir()
+        bank = None
+        if questions is not None:
+            suffix = questions.suffix.lower()
+            if suffix not in (".csv", ".jsonl"):
+                raise ValueError("question file extension must be .csv or .jsonl")
+            snapshot = board / f"questions{suffix}"
+            copyfile(questions, snapshot)
+            bank = load_questions(snapshot, profile)
+            validate_pools(bank, profile, centres)
+        profile_text = "\n".join(
+            f"[{section}]\n"
+            + "\n".join(f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in fields.items())
+            + "\n"
+            for section, fields in asdict(profile).items()
+        )
+        (board / "profile.toml").write_text(profile_text, encoding="utf-8")
+        pins = build(staging, profile, centres, candidates, starts_at, bank=bank)
+        if folder.exists() or folder.is_symlink():
+            raise ValueError(f"{folder} already exists; choose a new folder")
         staging.rename(folder)
     return pins
 
@@ -258,17 +312,139 @@ def start_time(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone()
 
 
+def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
+    """Serve the localhost exam setup form."""
+    app = FastAPI(title="Ghost Paper setup", docs_url=None, redoc_url=None, openapi_url=None)
+    templates = local_pages(app, Path(__file__).with_name("board") / "templates")
+    base_dir = base_dir.resolve()
+    build_lock = Lock()
+
+    @app.middleware("http")
+    async def only_loopback(request: Request, call_next):
+        if request.client is None or request.client.host != "127.0.0.1":
+            return PlainTextResponse("Open this page on this computer.", status_code=403)
+        return await call_next(request)
+
+    def render(request: Request, status: int = 200, **context) -> HTMLResponse:
+        token = token_urlsafe(32)
+        response = templates.TemplateResponse(
+            request,
+            "setup.html",
+            {
+                "token": token,
+                "start": datetime.now().astimezone().isoformat(timespec="minutes")[:16],
+                "max_bytes": MAX_QUESTION_BYTES,
+                **context,
+            },
+            status_code=status,
+        )
+        response.set_cookie(CSRF_COOKIE, token, httponly=True, samesite="strict")
+        return response
+
+    def create_exam(form: dict[str, str]) -> tuple[Path, dict[str, Pins]]:
+        name = form.get("folder", "")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
+            raise ValueError("Use a simple exam folder name with letters, digits, underscores or hyphens.")
+        folder = base_dir / name
+        choice = form.get("profile", "default")
+        if choice not in ("default", "sample"):
+            raise ValueError("Choose the default or sample profile.")
+        profile = load_profile(SAMPLE_PROFILE if choice == "sample" else None)
+        try:
+            centres = int(form.get("centres", ""))
+            candidates = int(form.get("candidates", ""))
+        except ValueError as exc:
+            raise ValueError("Enter whole numbers for centres and candidates per centre.") from exc
+        try:
+            starts_at = start_time(form.get("start", ""))
+        except ValueError as exc:
+            raise ValueError("Enter a valid start date and time.") from exc
+        with TemporaryDirectory() as directory:
+            questions = SAMPLE_QUESTIONS if choice == "sample" else None
+            suffix, encoded = form.get("extension", ""), form.get("questions", "")
+            if suffix or encoded:
+                if suffix.lower() not in (".csv", ".jsonl"):
+                    raise ValueError("Question file extension must be .csv or .jsonl.")
+                try:
+                    contents = base64.b64decode(encoded, altchars=b"-_", validate=True)
+                except ValueError as exc:
+                    raise ValueError("Question upload is not valid base64.") from exc
+                if len(contents) > MAX_QUESTION_BYTES:
+                    raise ValueError(UPLOAD_LIMIT)
+                questions = Path(directory) / f"questions{suffix.lower()}"
+                questions.write_bytes(contents)
+            with build_lock:
+                pins = setup(
+                    folder,
+                    centres=centres,
+                    candidates=candidates,
+                    starts_at=starts_at,
+                    profile=profile,
+                    questions=questions,
+                )
+        return folder, pins
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request) -> HTMLResponse:
+        return render(request)
+
+    @app.post("/", response_class=HTMLResponse)
+    async def submit(request: Request) -> HTMLResponse:
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_FORM_BYTES:
+                return render(request, 413, error=UPLOAD_LIMIT)
+            body.extend(chunk)
+        try:
+            form = dict(parse_qsl(body.decode("ascii"), keep_blank_values=True, max_num_fields=12))
+        except ValueError:
+            return render(request, 400, error="Invalid setup form.")
+        token = request.cookies.get(CSRF_COOKIE, "")
+        supplied = form.get("csrf_token", "")
+        if not token or not compare_digest(supplied.encode(), token.encode()):
+            return render(request, 403, error="Invalid setup token. Open the form again.")
+        try:
+            folder, pins = await run_in_threadpool(create_exam, form)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return render(request, 400, error=str(exc), form=form)
+        return render(
+            request,
+            folder=folder,
+            pins=pins,
+            quoted_folder=shlex.quote(str(folder)),
+            quoted_profile=shlex.quote(str(folder / "board" / "profile.toml")),
+            quoted_centre=shlex.quote(str(folder / "centres" / "C001")),
+        )
+
+    return app
+
+
+def page_main(argv: list[str]) -> int:
+    import uvicorn
+
+    parser = argparse.ArgumentParser(prog="python -m ghostpaper.setup page", description="Local setup page")
+    parser.add_argument("--port", type=int, default=8050)
+    parser.add_argument("--base-dir", type=Path, default=Path("exams"))
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    uvicorn.run(create_setup_page(args.base_dir), host="127.0.0.1", port=args.port, proxy_headers=False)
+    return 0
+
+
 def main() -> int:
     if sys.argv[1:2] == ["boot"]:
         return boot_main(sys.argv[2:])
-    profile = load_profile()
+    if sys.argv[1:2] == ["page"]:
+        return page_main(sys.argv[2:])
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog="Use boot --help to add verified boot data to an existing exam.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("folder", type=Path, help="new folder for the exam")
-    parser.add_argument("--centres", type=int, default=profile.centres.count, help="default: %(default)s")
+    parser.add_argument("--profile", type=Path, help="exam profile TOML")
+    parser.add_argument("--questions", type=Path, help="question bank CSV or JSONL")
+    parser.add_argument("--centres", type=int, help="default: profile centre count")
     parser.add_argument("--candidates", type=int, default=2, help="per centre (default: %(default)s)")
     parser.add_argument(
         "--start",
@@ -278,21 +454,26 @@ def main() -> int:
         help="when time services may release, such as 2026-12-20T10:00 (default: now)",
     )
     args = parser.parse_args()
-    if not 1 <= args.centres <= profile.centres.count:
-        parser.error(f"--centres must be from 1 to {profile.centres.count}")
-    if not 1 <= args.candidates <= 999:
-        parser.error("--candidates must be from 1 to 999")
 
     os.umask(0o077)  # every file is private to the person running setup
     try:
-        pins = setup(args.folder, centres=args.centres, candidates=args.candidates, starts_at=args.start)
+        profile = load_profile(args.profile)
+        centres = args.centres if args.centres is not None else profile.centres.count
+        pins = setup(
+            args.folder,
+            centres=centres,
+            candidates=args.candidates,
+            starts_at=args.start,
+            profile=profile,
+            questions=args.questions,
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Setup failed: {exc}", file=sys.stderr)
         return 1
     print("PINs for the two officials at each centre. They are shown once and not stored.")
     for label, (first, second) in pins.items():
         print(f"  {label}  {first}  {second}")
-    print(f"\n{profile.exam.id}: {args.centres} centres, each with its own sealed paper, in {args.folder}")
+    print(f"\n{profile.exam.id}: {centres} centres, each with its own sealed paper, in {args.folder}")
     print(f"Time services may release from {args.start.isoformat()}")
     print(
         "Next: give each holder and centre only its own files. "

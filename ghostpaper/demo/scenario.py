@@ -12,7 +12,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from ghostpaper.attribution import LeakMatcher, attribute_leak
 from ghostpaper.attribution.keys import match_key_leak
 from ghostpaper.attribution.simulate import LeakSimulator
-from ghostpaper.bank import Bank, make_bank
+from ghostpaper.bank import Bank, load_questions
+from ghostpaper.bank.csvbank import SAMPLE_PROFILE, SAMPLE_QUESTIONS
 from ghostpaper.board.keys import KeyRegistry
 from ghostpaper.board.uploads import centre_label, verify_upload
 from ghostpaper.exam_paper import encode_paper
@@ -243,12 +244,12 @@ def _checkpoint(
     }
 
 
-def build_scenario(workdir: Path, *, papers: int = 60, seed: int = 0) -> Scenario:
+def build_scenario(workdir: Path, *, papers: int = 5, seed: int = 0) -> Scenario:
     """Run the release, hub, board, attribution, fairness and log checks once."""
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    profile = load_profile()
-    bank = make_bank(0, profile)
+    profile = load_profile(SAMPLE_PROFILE)
+    bank = load_questions(SAMPLE_QUESTIONS, profile)
     fairness = []
     for offset in range(4):
         deliberate_failure = offset == 3

@@ -460,3 +460,27 @@ commitment. A reserve paper can belong to several centres, so the page lists the
 
 Limits: the page has no accounts, so anyone using this computer can open it. The board reads the registered keys
 once, when it starts.
+
+## Question file (CSV)
+
+Use UTF-8 CSV with the header below in this exact order. A UTF-8 BOM is accepted. Quote fields that contain commas, quotes or line breaks using standard CSV quoting. Setup also accepts the existing JSONL question bank format.
+
+| Column | Value |
+| --- | --- |
+| `topic` | Integer from 0 through the profile's topic count minus 1. In the sample, topics 0–4 cover arithmetic and percentages, units and measurement, basic physics, geometry, and data and probability. |
+| `setter` | Integer from 0 through the profile's setter count minus 1. |
+| `difficulty` | Finite Rasch difficulty in logits, typically −3 to +3. |
+| `question` | Non-empty question text. |
+| `option_a`, `option_b`, `option_c`, `option_d` | Four distinct, non-empty choices. |
+| `answer` | Correct letter A–D, case-insensitive. |
+| `facts` | Key facts or numbers separated by semicolons. May be empty. |
+| `reserve` | `yes`, `true` or `1` for contingency use. `no`, `false`, `0` or blank for the main pool. |
+
+```csv
+topic,setter,difficulty,question,option_a,option_b,option_c,option_d,answer,facts,reserve
+0,1,0.5,"A shop has 4 boxes, each with 3 books. How many books are there?",9,12,15,18,B,4;3,no
+```
+
+CSV IDs have the form `T{topic:02d}-Q{k:04d}`, where `k` counts from zero in file order within each topic across both pools. Setup saves the question file and the effective profile in the private `board/` folder. The board uses that bank to trace leaks. Setup checks topic and setter capacity, generates the papers, and publishes the folder only after the fairness gate passes.
+
+Regenerate the [readable sample](../samples/questions.csv) with `uv run python scripts/make_sample_questions.py`.
