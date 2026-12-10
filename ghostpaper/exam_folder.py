@@ -82,7 +82,7 @@ class CentreFolder:
 
     path: Path
     info: ExamInfo
-    hub: HubState  # centre number, device key, pinned board key and the two PIN hashes, with a limit on wrong PINs
+    hub: HubState  # centre number, device key, pinned board key, two PIN hashes and the PIN limit
     hub_key: Ed25519PrivateKey  # signs the close record
     packages: dict[int, Package]
     manifests: dict[int, Manifest]
