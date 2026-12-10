@@ -7,6 +7,7 @@ Secure, resilient and traceable examination paper system: per-centre balanced pa
 ```bash
 uv sync                 # Python 3.12 + dependencies
 uv run pytest           # tests
+scripts/e2e.sh          # the whole exam loop with the network off (Linux, no root needed)
 uv run uvicorn ghostpaper.board.app:app --port 8000   # board (exam authority)
 uv run uvicorn ghostpaper.hub.app:app --port 8001     # hub (exam centre)
 ```
