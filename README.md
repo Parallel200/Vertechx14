@@ -4,7 +4,7 @@ Ghost Paper addresses early exam-paper leaks and disputes over which answers a c
 
 ## What you can check in five minutes
 
-Run the web demo below and open http://127.0.0.1:8090.
+To use the system yourself, follow [Run one exam](#run-one-exam). For finished examples of each check, run `uv run python -m ghostpaper.demo` and open http://127.0.0.1:8090.
 
 - Either share quorum falling short blocks reconstruction. See `/release`.
 - Editing an answer after close fails the upload check even with a fresh terminal signature. See `/exam` and select **Show edited upload**.
@@ -71,11 +71,58 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 - Each held-out split had 7 false accusations in 440 simulated cases (1.6%, Wilson 95% interval 0.77%–3.25%). All were shared-question-only or setter-memory cases. A fit cannot establish who leaked a paper. See [evaluation results](docs/evaluation/report.md) and [attribution notes](docs/attribution.md).
 - If both external trustees are unavailable, valid checkpoints pause. Witnesses can detect a rewrite relative to retained history. A checkpoint covers recorded events only. See [checkpoint format](docs/formats.md#transparency-log).
 - Boot checks cover what started. A runtime compromise can escape them. The file-check fallback trusts the terminal’s reported measurement and can be fooled by a terminal that controls its signing key. The verified-boot demo uses a software TPM. See [terminal OS limits](os/README.md#limits) and [file-check limits](os/README.md#file-check-fallback).
+- Setup sees every paper, key and share, so run it on an offline machine and give each holder and centre only its own files.
+- The hub app checks the two PINs. They are not part of the encryption key, so a stolen hub folder together with the release opens that centre's paper. Wrong PINs are slowed down, never locked out.
+- The board page, release desk and hub operator page have no accounts. Each opens only on its own computer.
+- The exam screen has no timer and does not save answers before they are submitted. Staff check each candidate's identity.
 - The web demo builds its own scenario by default. Feeding the network-off run into those pages via `scenario.json` is pending #10 snapshot integration. See [demo inputs](docs/demo.md#point-the-demo-at-a-run-directory) and [the runner](scripts/e2e.py#L288).
 
 ## Run it
 
-### Local
+### Run one exam
+
+One laptop plays every role here, and no network is needed after `uv sync`. Use four shells, all in the repository root.
+
+**1. Exam board: prepare.** This makes five balanced papers, the keys, the release shares and one folder per centre. Note the two PINs printed for `C001`, because they are not stored.
+
+```bash
+uv sync
+uv run python -m ghostpaper.setup exam --centres 5
+```
+
+**2. Board and release desk: start.** Run each in its own shell.
+
+```bash
+uv run python -m ghostpaper.board exam          # board page: http://127.0.0.1:8060
+uv run python -m ghostpaper.release.desk exam   # release desk: http://127.0.0.1:8070
+```
+
+**3. Centre: start the hub** in a third shell, then open the operator page at <http://127.0.0.1:8003>.
+
+```bash
+uv run python -m ghostpaper.hub --centre exam/centres/C001
+```
+
+**4. Trustees and time services: release.** On the release desk, release the main paper for three trustees and two time services. The desk then shows the release message and the 17 words. With one holder fewer it shows neither.
+
+**5. Centre: unlock.** On the operator page, type the 17 words or paste the message, enter both PINs and press **Unlock**, then **Start**.
+
+**6. Candidate: answer.** Start the exam screen in a fourth shell, open <http://127.0.0.1:8002>, answer and submit.
+
+```bash
+uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hub 127.0.0.1:8001 \
+  --id C001-001 --key exam/centres/C001/terminals/C001-001.key --ca exam/centres/C001/tls/board-ca.pem
+```
+
+**7. Centre: finish.** On the operator page press **Close**, then **Send**. The board page lists the upload as accepted.
+
+**8. Board: trace a leak.** Copy about ten questions from the exam screen into the leak box on the board page. It names the paper they fit and the centre that held it. That is a lead about the paper, not proof of who leaked it.
+
+If a centre misses the start, open a reserve release for it on the release desk. The holders approve again, and the hub unlocks the centre's reserve paper in the same way.
+
+Stop each program with Ctrl+C. For another exam, use a new folder name. Add `--start 2026-12-20T10:00` to setup to make time services refuse before that time. More detail: [exam folder](docs/formats.md#exam-folder), [centre hub](docs/centre-hub.md).
+
+### Tests, demo and end-to-end script
 
 Run from the repository root.
 
@@ -86,15 +133,6 @@ uv run python -m ghostpaper.demo
 ```
 
 Run `scripts/e2e.sh` on Linux with `unshare`, `ip`, and permission to create user and network namespaces. It syncs dependencies before entering a loopback-only namespace. For a run on the current network, use `uv run python scripts/e2e.py`. The runner uses shares and the terminal file check, exercises the HTTPS hub link, rejects edited uploads, ranks a simulated leak, and checks a witnessed checkpoint and a rejected rewrite. See [wrapper](scripts/e2e.sh) and [runner](scripts/e2e.py).
-
-Start the board and hub in separate shells. The standalone hub starts without an exam session. Use the runner above for a provisioned session. For a local terminal, pass `--ca os/tls/board-ca.pem`. See [hub link format](docs/formats.md#hub-link).
-
-```bash
-uv run uvicorn ghostpaper.board.app:app --port 8000
-uv run python -m ghostpaper.sealing.tls os/tls
-uv run uvicorn ghostpaper.hub.app:app --port 8001 \
-  --ssl-certfile os/tls/hub.pem --ssl-keyfile os/tls/hub.key
-```
 
 ### Docker Compose and AWS
 
@@ -107,6 +145,7 @@ uv run uvicorn ghostpaper.hub.app:app --port 8001 \
 |---|---|
 | `profiles/` | Exam profiles for centres, bank, paper rules, release thresholds and payload limit |
 | `ghostpaper/profile.py` | Loads and validates a profile |
+| `ghostpaper/setup.py`, `ghostpaper/exam_folder.py` | Prepare an exam folder and read it |
 | `ghostpaper/bank/` | Synthetic question bank |
 | `ghostpaper/generator/` | Per-centre paper generation and fairness gate |
 | `ghostpaper/integrity/` | Merkle trees, assignment commitments, close records and transparency log |
