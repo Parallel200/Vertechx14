@@ -90,6 +90,8 @@ one candidate's sheet to the national root; it includes the centre's close recor
 
 Serve one centre's whole exam from a single hub process over loopback HTTP.
 
+Hub load was measured without TLS.
+
 Every candidate passes the terminal check, fetches a shuffled paper and submits a signed sheet, either
 all at the same moment or spread evenly over a window. A failed request is not retried, and the terminal
 gives up after 10 s. Latency covers successful operations, with the simulated terminals on the same

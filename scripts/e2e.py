@@ -32,7 +32,8 @@ from ghostpaper.release.unlock import HubState, unlock
 from ghostpaper.sealing.keys import generate_board_key, generate_device_key
 from ghostpaper.sealing.package import seal
 from ghostpaper.sealing.terminals import approve_terminal
-from ghostpaper.terminal.client import post
+from ghostpaper.sealing.tls import write_certificates
+from ghostpaper.terminal.client import hub_sender, post
 from ghostpaper.terminal.exam import DIRECTORY, create_app
 
 CENTRE, OTHER_CENTRE = 42, 43
@@ -137,6 +138,8 @@ def run(work: Path) -> None:
     note(f"centre {CENTRE} opened its own paper ({len(paper)} bytes)")
 
     step(6, "Answer on a terminal")
+    write_certificates(work)
+    send = hub_sender(work / "board-ca.pem")
     terminal_key, hub_key = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
     terminals = {CANDIDATE: terminal_key.public_key()}
     session = ExamSession(
@@ -156,15 +159,16 @@ def run(work: Path) -> None:
     with (modified / "client.py").open("a") as file:
         file.write("# changed\n")
     answers = {"answers": dict.fromkeys(paper_of[CENTRE]["qids"], "A")}
-    with serve(hub_app) as hub:
-        with serve(create_app(CANDIDATE, terminal_key, hub, directory=modified)) as terminal:
+    with serve(hub_app, certificates=work) as hub:
+        with serve(create_app(CANDIDATE, terminal_key, hub, send=send, directory=modified)) as terminal:
             status, reply = post(terminal, "/submit", answers)
             assert (status, "approved manifest" in reply["detail"]) == (403, True), reply
             note(f"modified terminal refused: {reply['detail']}")
-        with serve(create_app(CANDIDATE, terminal_key, hub)) as terminal:
+        with serve(create_app(CANDIDATE, terminal_key, hub, send=send)) as terminal:
             status, reply = post(terminal, "/submit", answers)
             assert status == 200, reply
             note(f"approved terminal submitted signed sheet {reply['sheet_hash'][:16]}...")
+    note("The hub link uses TLS 1.3 and the terminal trusts only the board's CA certificate.")
 
     step(7, "Close the exam")
     record = session.close()

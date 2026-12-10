@@ -22,6 +22,7 @@ Needs x86-64 Fedora with KVM, about 3 GB of disk space and these packages:
 ```bash
 sudo dnf install mkosi qemu-system-x86-core qemu-img swtpm swtpm-tools edk2-ovmf systemd-ukify \
   systemd-boot-unsigned sbsigntools erofs-utils veritysetup tpm2-tools socat
+uv run python -m ghostpaper.sealing.tls os/tls
 cd os
 mkdir -p mkosi.cache mkosi.output
 mkosi genkey                          # local demo signing key, never committed
@@ -30,6 +31,9 @@ mkosi --profile modified -f build     # same image with one line added to the cl
 cd ..
 uv run python scripts/demo_verified_boot.py
 ```
+
+The terminal images include `os/tls/board-ca.pem` to verify the hub's TLS certificate.
+Rebuild both images if `os/tls` is recreated so they trust the new board CA.
 
 The demo first boots the approved image once as a trusted reference, and the board signs its measurement. Then:
 

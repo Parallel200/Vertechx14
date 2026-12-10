@@ -9,8 +9,12 @@ uv sync                 # Python 3.12 + dependencies
 uv run pytest           # tests
 scripts/e2e.sh          # the whole exam loop with the network off (Linux, no root needed)
 uv run uvicorn ghostpaper.board.app:app --port 8000   # board (exam authority)
-uv run uvicorn ghostpaper.hub.app:app --port 8001     # hub (exam centre)
+uv run python -m ghostpaper.sealing.tls os/tls
+uv run uvicorn ghostpaper.hub.app:app --port 8001 \
+  --ssl-certfile os/tls/hub.pem --ssl-keyfile os/tls/hub.key
 ```
+
+The terminal uses the board CA to verify the hub. For a local run, pass `--ca os/tls/board-ca.pem`.
 
 ## Layout
 

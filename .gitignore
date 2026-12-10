@@ -23,6 +23,7 @@ runs/
 *.jsonl
 
 # OS images
+os/tls/
 os/mkosi.output/
 os/mkosi.cache/
 os/mkosi.crt
