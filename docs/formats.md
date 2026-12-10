@@ -127,3 +127,74 @@ The private JSON also stores `labels` and a parallel `leaves` array.
 Each leaf record contains `paper_id`, hex `paper_hash`, integer `version`,
 and hex `salt`. Keep this file private. The secret salts prevent someone
 from brute-forcing which centre got which paper from the public root.
+
+## Sealed exam paper
+
+The bytes the board seals for a centre are UTF-8 JSON with the question text
+and options in stored order. They never contain answers.
+`ghostpaper.exam_paper.encode_paper` builds them. The example shortens the
+question list.
+
+```json
+{"paper_id":"P0042","version":1,"questions":[{"qid":"T00-Q0000","text":"...","options":["23 kg","31 kg","19 kg","46 kg"]}]}
+```
+
+## Final sheet
+
+One JSON object per candidate, signed once by the terminal with Ed25519. The
+hub stores, hashes and exports exactly the bytes that were signed. `answers`
+has one entry per paper question. Each value is the original option letter
+(`A` is index 0 in the bank record), or `null` if unanswered, so a sheet does
+not depend on the candidate's shuffle.
+
+```json
+{"exam":"VTX14","slot":1,"centre":42,"candidate_id":"C042-001","paper_id":"P0042","version":1,"answers":{"T00-Q0000":"B"}}
+```
+
+## Close record
+
+108 bytes, big-endian. The hub's Ed25519 key signs the first 44 bytes.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 3 | Exam tag: first 3 bytes of SHA-256 of the exam id |
+| 3 | 1 | Slot |
+| 4 | 2 | Centre number |
+| 6 | 2 | Number of final sheets |
+| 8 | 32 | Merkle root over the final sheets |
+| 40 | 4 | Close time, Unix seconds |
+| 44 | 64 | Ed25519 signature |
+
+The tree follows the same RFC 9162 rules as the assignment commitment. It has
+one entry per final sheet, in ascending `candidate_id` order:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 3 | Exam tag |
+| 3 | 1 | Slot |
+| 4 | 2 | Centre number |
+| 6 | 32 | SHA-256 of the signed sheet bytes |
+| 38 | Rest | `candidate_id` in UTF-8 |
+
+To check an upload against the record:
+
+1. `verify_record(record, hub_public_key)` checks the length and signature and
+   returns the fields. Compare its exam tag, slot and centre with the expected
+   ones, and its count with the number of uploaded sheets.
+2. Build one entry per sheet with
+   `sheet_leaf(exam, slot, centre, candidate_id, sheet)`, using the decoded
+   sheet bytes exactly as uploaded.
+3. `ghostpaper.integrity.merkle_root(entries)` must equal the record's root.
+
+`verify_record` and `sheet_leaf` are in `ghostpaper.integrity.close_record`.
+Each sheet's own signature verifies with the candidate's registered terminal
+key.
+
+## Answer upload
+
+The hub exports the close record and all sheets in leaf order. Binary fields
+are base64.
+
+```json
+{"close_record":"...","sheets":[{"candidate_id":"C042-001","sheet":"...","signature":"..."}]}
+```
