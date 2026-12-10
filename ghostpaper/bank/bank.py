@@ -40,6 +40,10 @@ _QUANTS = ["speed", "mass", "current", "rate", "volume", "area", "growth", "pres
 _UNITS = ["m/s", "kg", "A", "mol/L", "m^3", "m^2", "%", "Pa", "g", "Rs"]
 
 
+class BankFileError(ValueError):
+    """A question file could not be read or used for the exam."""
+
+
 @dataclass(frozen=True)
 class Question:
     qid: str
@@ -147,6 +151,7 @@ def load_bank(path: str | Path) -> Bank:
     """Read a question bank, reporting invalid records with their line number."""
     keys = {item.name for item in fields(Question)}
     questions = []
+    errors = []
     with Path(path).open(encoding="utf-8") as file:
         for line_number, line in enumerate(file, 1):
             try:
@@ -178,5 +183,9 @@ def load_bank(path: str | Path) -> Bank:
                 record["facts"] = tuple(facts)
                 questions.append(Question(**record))
             except (ValueError, OverflowError) as error:
-                raise ValueError(f"invalid bank record on line {line_number}: {error}") from error
+                errors.append(f"line {line_number}, column record: {error}")
+                if len(errors) == 10:
+                    break
+    if errors:
+        raise BankFileError("\n".join(errors))
     return Bank(questions)

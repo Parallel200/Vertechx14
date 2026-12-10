@@ -9,12 +9,13 @@ from fastapi.responses import HTMLResponse
 
 from ghostpaper.attribution.confidence import attribute_leak
 from ghostpaper.attribution.matcher import LeakMatcher
-from ghostpaper.bank import Bank, make_bank
+from ghostpaper.bank import Bank, load_questions, make_bank
 from ghostpaper.exam_folder import BoardFolder
 from ghostpaper.integrity.audit import AuditLog, read_events
 from ghostpaper.integrity.commitment import prove, verify_assignment
 from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.localweb import local_pages, read_form
+from ghostpaper.profile import load_profile
 
 SHOWN = 20
 
@@ -59,12 +60,22 @@ class LeakDesk:
         }
 
 
+def load_exam_bank(directory: Path) -> Bank:
+    profile_path = directory / "profile.toml"
+    profile = load_profile(profile_path if profile_path.exists() else None)
+    for suffix in (".csv", ".jsonl"):
+        questions = directory / f"questions{suffix}"
+        if questions.exists():
+            return load_questions(questions, profile)
+    return make_bank(0, profile)
+
+
 def create_pages(
     board: BoardFolder, *, audit: AuditLog, translog: TransparencyLog, bank: Bank | None = None
 ) -> FastAPI:
     app = FastAPI(title="Ghost Paper board page", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).resolve().parent / "templates")
-    leaks = LeakDesk(board, bank or make_bank(0))
+    leaks = LeakDesk(board, bank if bank is not None else load_exam_bank(board.path))
 
     def page(request: Request, *, leak: str = "", trace: dict | None = None) -> HTMLResponse:
         checks = read_events(audit.path) if audit.path.exists() else []

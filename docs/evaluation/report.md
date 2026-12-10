@@ -1,5 +1,12 @@
 # Leak simulator and held-out evaluation
 
+The [readable sample evaluation](sample/report.md) uses the same matcher thresholds with five main papers. It recorded 16 of 440 false accusations in Test A and 17 of 440 in Test B.
+
+```sh
+uv run python -m ghostpaper.attribution.evaluate --profile profiles/sample.toml \
+  --questions samples/questions.csv --out docs/evaluation/sample
+```
+
 Each split samples 40 leaks per kind against 500 main papers and 6 contingency papers. All splits use bank seed 0. The default is 40 leaks per kind to keep the full-paper evaluation practical.
 
 A **correct** outcome fits the full source set or abstains when abstention is expected. A mixed leak is **partial** when the fit names a nonempty proper subset of its source papers. A **false accusation** is any fit naming a paper outside the truth set, including any fit when that set is empty. For framing, the verified centre claim is the decision and any claim fit is a false accusation. **Abstained** counts unresolved cases where a fit was expected. **All abstentions** includes both correct and unresolved abstentions. Every rate uses the number of leaks in its row as the denominator.
