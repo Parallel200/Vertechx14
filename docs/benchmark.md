@@ -69,3 +69,26 @@ different seeds ran side by side. Three balancing passes is the generator's defa
 | 5,400 | 6 | 4 | pass | 8 | 0.4496 | 145.1 | 18.8 | 1,687.8 |
 
 12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 6.6 before the run; commit 8737e8c, 2026-12-10 13:30 UTC.
+
+## One hub under load
+
+Serve one centre's whole exam from a single hub process over loopback HTTP.
+
+Every candidate passes the terminal check, fetches a shuffled paper and submits a signed sheet, either
+all at the same moment or spread evenly over a window. A failed request is not retried, and the terminal
+gives up after 10 s. Latency covers successful operations, with the simulated terminals on the same
+machine. Every accepted sheet is in the signed close record. The answer database is on disk, and
+the disk sync time just before each run shows how busy that disk was.
+
+| Candidates | Arrival | Operation | Attempts | Errors | p50 ms | p95 ms | Slowest ms | All finished after, seconds | Disk sync p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | all at once | Open the exam | 500 | 0 | 1,017 | 1,080 | 1,089 | 1.1 | 1.3 |
+| 500 | all at once | Submit answers | 500 | 0 | 240 | 278 | 300 | 0.3 | 1.3 |
+| 500 | over 30 s | Open the exam | 500 | 0 | 7 | 9 | 21 | 29.9 | 1.4 |
+| 500 | over 30 s | Submit answers | 500 | 0 | 5 | 5 | 18 | 29.9 | 1.4 |
+| 1,000 | all at once | Open the exam | 1,000 | 0 | 2,103 | 2,197 | 2,212 | 2.2 | 1.6 |
+| 1,000 | all at once | Submit answers | 1,000 | 0 | 489 | 573 | 623 | 0.6 | 1.6 |
+| 1,000 | over 30 s | Open the exam | 1,000 | 0 | 7 | 9 | 287 | 30.0 | 1.4 |
+| 1,000 | over 30 s | Submit answers | 1,000 | 0 | 7 | 16 | 27 | 30.0 | 1.4 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 0.4 before the run; commit 8000b99, 2026-12-10 13:44 UTC.
