@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ name }} · Ghost Paper</title>
+  <link rel="stylesheet" href="/static/demo.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · holder approval</strong></div></header>
+  <main class="wrap">
+    <h1>{{ name }}</h1>
+    <p>Group · {{ group }}</p>
+    {% if starts_at %}
+    <p>Exam {{ exam }} · Starts {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
+    {% endif %}
+    {% if message %}<p class="selected" role="status">{{ message }}</p>{% endif %}
+    {% for key, fingerprint in releases.items() %}
+    <section>
+      <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
+      <p>Share fingerprint · <code>{{ fingerprint }}</code></p>
+      <form method="post" action="/approve">
+        <button name="release" value="{{ key }}">Approve</button>
+      </form>
+    </section>
+    {% endfor %}
+    <p><a href="/">Refresh open releases</a></p>
+  </main>
+</body>
+</html>

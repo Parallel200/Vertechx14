@@ -7,12 +7,12 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from ghostpaper.exam_folder import SLOTS, ExamInfo, holder_name
+from ghostpaper.exam_folder import SLOTS, ExamInfo, holder_name, load_holder
 from ghostpaper.integrity.commitment import commit, save_commitment
 from ghostpaper.profile import load_profile
 from ghostpaper.release.code import decode_code, words_to_code
 from ghostpaper.release.desk import MAIN, ReleaseDesk, create_app
-from ghostpaper.release.shares import combine, deal, decode_shares
+from ghostpaper.release.shares import combine, deal, decode_shares, encode_shares
 
 PROFILE = load_profile()
 START = datetime.fromisoformat("2026-12-11T09:00:00+05:30")
@@ -47,6 +47,15 @@ def exam(tmp_path):
     return tmp_path
 
 
+def holder_share(exam, name, slot=1):
+    return load_holder(exam / f"holders/{name}.json").shares[slot]
+
+
+def payload(exam, name):
+    share = holder_share(exam, name)
+    return {"release": MAIN, "share": encode_shares([share], exam="VTX14", slot=1, profile=PROFILE).hex()}
+
+
 def events(desk):
     return [json.loads(desk.translog.entry(index)) for index in range(desk.translog.size)]
 
@@ -55,23 +64,22 @@ def test_release_needs_both_groups_and_the_start_time(exam):
     clock = [START - timedelta(seconds=1)]
     desk = ReleaseDesk(exam, now=lambda: clock[0])
     for name in TRUSTEES:
-        desk.release(MAIN, name)
+        desk.approve(MAIN, holder_share(exam, name))
     with pytest.raises(ValueError, match="time-service-1 refuses: the exam starts at 11 Dec 2026 09:00"):
-        desk.release(MAIN, TIMES[0])
+        desk.approve(MAIN, holder_share(exam, TIMES[0]))
     clock[0] = START
-    desk.release(MAIN, TIMES[0])
+    desk.approve(MAIN, holder_share(exam, TIMES[0]))
     assert desk.published(MAIN) is None
     assert events(desk) == []
 
-    desk = ReleaseDesk(exam, now=lambda: clock[0])  # restarted: approvals are on disk
-    desk.release(MAIN, TIMES[1])
+    desk.approve(MAIN, holder_share(exam, TIMES[1]))
     published = desk.published(MAIN)
     assert published.size == 92
     shares = decode_shares(bytes.fromhex(published.message), exam="VTX14", slot=1, profile=PROFILE)
     R = combine(shares, desk.board.share_hashes[1], "VTX14", 1, PROFILE)
     assert decode_code(words_to_code(published.words))[1:] == (1, R)
 
-    desk.release(MAIN, "trustee-2")  # a late approval changes nothing
+    desk.approve(MAIN, holder_share(exam, "trustee-2"))  # a late approval changes nothing
     assert desk.published(MAIN) == published
     (event,) = events(desk)
     assert (event["type"], event["data"]["trustees"], event["data"]["time_services"]) == (
@@ -82,7 +90,8 @@ def test_release_needs_both_groups_and_the_start_time(exam):
     saved = (exam / "release.json").read_text() + desk.translog.path.read_text()
     assert not any(
         value in saved
-        for holder in desk.holders.values()
+        for path in (exam / "holders").glob("*.json")
+        for holder in [load_holder(path)]
         for value in (share.value.hex() for share in holder.shares.values())
     )
 
@@ -94,7 +103,7 @@ def test_contingency_release_is_separate_and_names_the_centre(exam):
             desk.open_contingency(centre)
     desk.open_contingency("c002")
     for name in TRUSTEES + TIMES:
-        desk.release("C002", name)
+        desk.approve("C002", holder_share(exam, name, slot=2))
     assert desk.published(MAIN) is None
     assert decode_code(words_to_code(desk.published("C002").words))[1] == 2
     (event,) = events(desk)
@@ -103,24 +112,23 @@ def test_contingency_release_is_separate_and_names_the_centre(exam):
 
 def test_wrong_share_is_refused(exam):
     desk = ReleaseDesk(exam, now=lambda: START)
-    holder = desk.holders["trustee-1"]
-    share = replace(holder.shares[1], value=bytes(16))
-    desk.holders["trustee-1"] = replace(holder, shares={**holder.shares, 1: share})
-    with pytest.raises(ValueError, match="share hash does not match for trustee 1"):
-        desk.release(MAIN, "trustee-1")
+    share = replace(holder_share(exam, "trustee-1"), value=bytes(16))
+    with pytest.raises(ValueError, match="share does not match the published hash"):
+        desk.approve(MAIN, share)
 
 
 def test_page(exam):
     client = TestClient(
         create_app(ReleaseDesk(exam, now=lambda: START)), base_url="http://127.0.0.1:8070", headers=ORIGIN
     )
-    assert "Release my share" in client.get("/").text
+    assert "0 of 3 trustees" in client.get("/").text
     for name in TRUSTEES + TIMES:
-        reply = client.post("/release", data={"release": MAIN, "holder": name})
+        reply = client.post("/approve", json=payload(exam, name))
         assert reply.status_code == 200
-    assert "Message · 92 bytes" in reply.text and "read out 17 words" in reply.text
-    reply = client.post("/release", data={"release": MAIN, "holder": "trustee-1"})
-    assert (reply.status_code, "already released" in reply.text) == (409, True)
+    page = client.get("/").text
+    assert "Message · 92 bytes" in page and "read out 17 words" in page
+    reply = client.post("/approve", json=payload(exam, "trustee-1"))
+    assert (reply.status_code, "already approved" in reply.text) == (409, True)
     assert "Reserve paper for centre C002" in client.post("/contingency", data={"centre": "C002"}).text
 
 
@@ -135,7 +143,24 @@ def test_page(exam):
 def test_other_sites_cannot_post(exam, headers):
     desk = ReleaseDesk(exam, now=lambda: START)
     client = TestClient(create_app(desk), base_url="http://127.0.0.1:8070")
-    data = {"release": MAIN, "holder": "trustee-1"}
-    assert client.post("/release", data=data, headers=headers).status_code == 403
-    assert client.post("/release", data=data).status_code == 403
+    assert client.post("/approve", json=payload(exam, "trustee-1"), headers=headers).status_code == 403
+    assert client.post("/contingency", data={"centre": "C002"}, headers=headers).status_code == 403
+    assert client.post("/contingency", data={"centre": "C002"}).status_code == 403
     assert desk.releases == {MAIN: {}}
+
+
+def test_restart_retains_names_and_needs_new_approvals(exam):
+    desk = ReleaseDesk(exam, now=lambda: START)
+    for name in TRUSTEES + TIMES:
+        desk.approve(MAIN, holder_share(exam, name))
+    desk = ReleaseDesk(exam, now=lambda: START)
+    client = TestClient(create_app(desk), base_url="http://127.0.0.1:8070")
+    assert desk.published(MAIN) is None
+    assert "approve again after a desk restart" in client.get("/").text
+    assert client.get("/status").json()["releases"][MAIN] == {
+        "approved": TRUSTEES + TIMES,
+        "published": False,
+    }
+    for name in TRUSTEES + TIMES:
+        desk.approve(MAIN, holder_share(exam, name))
+    assert desk.published(MAIN) is not None
