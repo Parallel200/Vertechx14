@@ -131,5 +131,85 @@
         "p95 ms": 90.461
       }
     ]
+  },
+  "papers": {
+    "measured_at": "2026-12-10 13:17 UTC",
+    "commit": "289e1ee",
+    "machine": {
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+      "threads": 12,
+      "ram_gb": 16.4,
+      "os": "Linux 7.1.3-201.fc44.x86_64",
+      "python": "3.12.13",
+      "load_before": 3.4
+    },
+    "rows": [
+      {
+        "Bank questions": 3000,
+        "Centre papers": 500,
+        "Seed": 0,
+        "Build seconds": 3.0,
+        "Gate seconds": 0.2,
+        "Gate": "pass",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.3624,
+        "Peak memory MB": 43.2
+      },
+      {
+        "Bank questions": 3000,
+        "Centre papers": 500,
+        "Seed": 1,
+        "Build seconds": 2.9,
+        "Gate seconds": 0.2,
+        "Gate": "pass",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.4022,
+        "Peak memory MB": 34.6
+      },
+      {
+        "Bank questions": 3000,
+        "Centre papers": 500,
+        "Seed": 2,
+        "Build seconds": 2.9,
+        "Gate seconds": 0.2,
+        "Gate": "pass",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.3566,
+        "Peak memory MB": 44.5
+      },
+      {
+        "Bank questions": 3000,
+        "Centre papers": 5400,
+        "Seed": 0,
+        "Build seconds": 99.7,
+        "Gate seconds": 18.8,
+        "Gate": "pass",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.4433,
+        "Peak memory MB": 1594.1
+      },
+      {
+        "Bank questions": 3000,
+        "Centre papers": 5400,
+        "Seed": 1,
+        "Build seconds": 100.7,
+        "Gate seconds": 18.7,
+        "Gate": "pass",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.4511,
+        "Peak memory MB": 1628.5
+      },
+      {
+        "Bank questions": 3000,
+        "Centre papers": 5400,
+        "Seed": 2,
+        "Build seconds": 102.5,
+        "Gate seconds": 19.2,
+        "Gate": "FAIL",
+        "Max overlap (limit 8)": 8,
+        "Max score spread (limit 0.5)": 0.5568,
+        "Peak memory MB": 1626.3
+      }
+    ]
   }
 }
