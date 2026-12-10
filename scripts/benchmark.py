@@ -27,6 +27,7 @@ from argon2 import PasswordHasher
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from ghostpaper.bank import make_bank
+from ghostpaper.generator import GenConfig, Generator, check
 from ghostpaper.profile import load_profile
 from ghostpaper.release.code import encode_code
 from ghostpaper.release.shares import combine, deal, decode_shares, encode_shares
@@ -256,10 +257,42 @@ def benchmark_unlock(combine_runs: int = 1000, unlock_runs: int = 100) -> list[R
     return rows
 
 
+def benchmark_papers(required: int = REQUIRED, national: int = NATIONAL, seeds: int = 3) -> list[Row]:
+    """Generate one paper per centre from the profile's question bank, then run the full fairness gate.
+
+    Generation uses one process, because each paper is checked against all earlier ones.
+    """
+    profile = load_profile()
+    bank = make_bank(0, profile)
+    rows = []
+    for count, seed in [(count, seed) for count in (required, national) for seed in range(seeds)]:
+        with peak_memory() as peak:
+            start = time.perf_counter()
+            papers = Generator(bank, seed=seed, config=GenConfig(n_papers=count), profile=profile).build()
+            built = time.perf_counter()
+            report = check(papers, bank, profile)
+            checked = time.perf_counter()
+        rows.append(
+            {
+                "Bank questions": len(bank.questions),
+                "Centre papers": report["n_main"],
+                "Seed": seed,
+                "Build seconds": round(built - start, 1),
+                "Gate seconds": round(checked - built, 1),
+                "Gate": "pass" if report["passed"] else "FAIL",
+                f"Max overlap (limit {report['overlap_cap']})": report["overlap_max"],
+                f"Max score spread (limit {report['spread_limit']})": max(report["spread_marks"].values()),
+                "Peak memory MB": peak["MB"],
+            }
+        )
+    return rows
+
+
 PARTS: dict[str, tuple[str, Callable[[], list[Row]]]] = {
     "seal": ("Sealing packages", benchmark_seal),
     "release": ("One release message for every centre", benchmark_release),
     "unlock": ("Unlocking at one hub", benchmark_unlock),
+    "papers": ("Generating papers", benchmark_papers),
 }
 
 

@@ -42,3 +42,20 @@ Time one hub's work at release. It does not depend on the number of centres.
 | Full unlock from the release code, with two PINs | 100 | 87.415 | 90.461 |
 
 12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 19.8 before the run; commit a697e62, 2026-12-10 13:09 UTC.
+
+## Generating papers
+
+Generate one paper per centre from the profile's question bank, then run the full fairness gate.
+
+Generation uses one process, because each paper is checked against all earlier ones.
+
+| Bank questions | Centre papers | Seed | Build seconds | Gate seconds | Gate | Max overlap (limit 8) | Max score spread (limit 0.5) | Peak memory MB |
+|---|---|---|---|---|---|---|---|---|
+| 3,000 | 500 | 0 | 3.0 | 0.2 | pass | 8 | 0.3624 | 43.2 |
+| 3,000 | 500 | 1 | 2.9 | 0.2 | pass | 8 | 0.4022 | 34.6 |
+| 3,000 | 500 | 2 | 2.9 | 0.2 | pass | 8 | 0.3566 | 44.5 |
+| 3,000 | 5,400 | 0 | 99.7 | 18.8 | pass | 8 | 0.4433 | 1,594.1 |
+| 3,000 | 5,400 | 1 | 100.7 | 18.7 | pass | 8 | 0.4511 | 1,628.5 |
+| 3,000 | 5,400 | 2 | 102.5 | 19.2 | FAIL | 8 | 0.5568 | 1,626.3 |
+
+12th Gen Intel(R) Core(TM) i5-12450HX, 12 threads, 16.4 GB RAM, Linux 7.1.3-201.fc44.x86_64, Python 3.12.13; load 3.4 before the run; commit 289e1ee, 2026-12-10 13:17 UTC.
