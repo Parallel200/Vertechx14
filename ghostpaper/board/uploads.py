@@ -6,6 +6,7 @@ from hashlib import sha256
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from ghostpaper.board.accepted import AcceptedRecords
 from ghostpaper.integrity.audit import AuditLog
 from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
 from ghostpaper.integrity.merkle import merkle_root
@@ -85,19 +86,22 @@ def verify_upload(
     slots: Collection[int],
     audit: AuditLog | None,
     terminal_keys: Mapping[str, Ed25519PublicKey] | None = None,
+    accepted: AcceptedRecords | None = None,
 ) -> UploadResult:
     parsed = None
     try:
         parsed = parse_record(record)
         _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys)
+        if accepted is not None:
+            accepted.keep(parsed, record)
     except ValueError as exc:
-        accepted, reason = False, str(exc)
+        passed, reason = False, str(exc)
     else:
-        accepted, reason = True, "upload matches the hub's signed close record"
+        passed, reason = True, "upload matches the hub's signed close record"
 
     if parsed is None:
-        result = UploadResult(accepted, reason)
+        result = UploadResult(passed, reason)
     else:
-        result = UploadResult(accepted, reason, centre_label(parsed.centre), parsed.count, parsed.root.hex())
+        result = UploadResult(passed, reason, centre_label(parsed.centre), parsed.count, parsed.root.hex())
     audit_upload(audit, result, record)
     return result

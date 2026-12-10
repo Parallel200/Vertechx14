@@ -177,6 +177,7 @@ def run(work: Path) -> None:
     board_app.state.terminal_keys = terminals
     board_app.state.slots = {SLOT}
     board_app.state.audit.path = work / "audit.jsonl"
+    board_app.state.accepted.path = work / "accepted.sqlite"
     upload = session.export_upload()
     with serve(board_app) as board:
         status, reply = post(board, "/uploads", upload)
