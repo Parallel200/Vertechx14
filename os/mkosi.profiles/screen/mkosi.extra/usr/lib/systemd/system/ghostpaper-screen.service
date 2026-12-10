@@ -1,0 +1,38 @@
+[Unit]
+Description=Exam screen on tty1
+Wants=systemd-logind.service dbus.socket
+After=systemd-logind.service dbus.socket systemd-user-sessions.service ghostpaper-terminal.service getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=exam
+PAMName=ghostpaper-screen
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal+console
+StandardError=journal+console
+UtmpIdentifier=tty1
+UtmpMode=user
+Restart=always
+RestartSec=1
+WorkingDirectory=/usr/lib/ghostpaper
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/dev/tpm0 -/dev/tpmrm0
+RuntimeDirectory=ghostpaper-screen
+RuntimeDirectoryMode=0700
+# WebKit's bubblewrap sandbox needs user namespaces and a plain /proc.
+Environment=WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo WEBKIT_DISABLE_DMABUF_RENDERER=1 GTK_A11Y=none
+# Set the runtime path after PAM, since ProtectHome hides /run/user.
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/ghostpaper-screen HOME=/run/ghostpaper-screen /usr/bin/cage -- /usr/bin/python3 -B /usr/lib/ghostpaper/screen.py
+
+[Install]
+WantedBy=multi-user.target
