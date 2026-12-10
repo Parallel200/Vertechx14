@@ -14,7 +14,7 @@ from typing import Any
 
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
@@ -24,9 +24,9 @@ from ghostpaper.terminal.client import DEFAULT_CA, Post, answer, hub_sender
 type Prove = Callable[[bytes], dict[str, str]]
 
 DIRECTORY = Path(__file__).resolve().parent
-PAGE = Environment(loader=FileSystemLoader(DIRECTORY / "templates"), autoescape=True).get_template(
-    "exam.html"
-)
+TEMPLATES = Environment(loader=FileSystemLoader(DIRECTORY / "templates"), autoescape=True)
+PAGE = TEMPLATES.get_template("exam.html")
+WAITING = TEMPLATES.get_template("waiting.html")
 
 
 def sign_sheet(
@@ -79,8 +79,13 @@ def create_app(
         return json.loads(call("/terminal/paper", prove(nonce))["paper"])
 
     @app.get("/", response_class=HTMLResponse)
-    def page() -> str:
-        return PAGE.render(paper=paper())
+    def page(request: Request) -> HTMLResponse:
+        try:
+            return HTMLResponse(PAGE.render(paper=paper()))
+        except HTTPException as exc:  # for example, before the hub starts the exam
+            if "text/html" not in request.headers.get("accept", ""):
+                raise
+            return HTMLResponse(WAITING.render(reason=exc.detail), exc.status_code)
 
     @app.post("/submit")
     def submit(body: Answers) -> dict[str, str]:
