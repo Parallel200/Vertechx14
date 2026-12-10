@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Secrets and keys (never commit)
+.env
+*.pem
+*.key
+secrets/
+
+# Generated data and runtime state
+data/
+*.sqlite
+*.db
+recordings/
+
+# OS images
+os/mkosi.output/
+os/mkosi.cache/
+*.raw
+*.qcow2
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Editors
+.vscode/
+.idea/
+.DS_Store

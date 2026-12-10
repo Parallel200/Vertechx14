@@ -1,0 +1,16 @@
+# Default
+*                              @c-varun14 @aromaticcompo
+
+# Evidence side
+/ghostpaper/bank/              @aromaticcompo
+/ghostpaper/generator/         @aromaticcompo
+/ghostpaper/integrity/         @aromaticcompo
+/ghostpaper/attribution/       @aromaticcompo
+/ghostpaper/board/             @aromaticcompo
+
+# Vault side
+/ghostpaper/sealing/           @c-varun14
+/ghostpaper/release/           @c-varun14
+/ghostpaper/hub/               @c-varun14
+/deploy/                       @c-varun14
+/os/                           @c-varun14
