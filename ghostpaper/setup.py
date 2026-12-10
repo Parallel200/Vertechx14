@@ -343,7 +343,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
         response.set_cookie(CSRF_COOKIE, token, httponly=True, samesite="strict")
         return response
 
-    def create_exam(form: dict[str, str]) -> tuple[Path, dict[str, Pins]]:
+    def create_exam(form: dict[str, str]) -> tuple[Path, dict[str, Pins], str]:
         name = form.get("folder", "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
             raise ValueError("Use a simple exam folder name with letters, digits, underscores or hyphens.")
@@ -384,7 +384,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
                     profile=profile,
                     questions=questions,
                 )
-        return folder, pins
+        return folder, pins, profile.exam.id
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -406,11 +406,21 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
         if not token or not compare_digest(supplied.encode(), token.encode()):
             return render(request, 403, error="Invalid setup token. Open the form again.")
         try:
-            folder, pins = await run_in_threadpool(create_exam, form)
+            folder, pins, exam = await run_in_threadpool(create_exam, form)
         except (OSError, RuntimeError, ValueError) as exc:
-            return render(request, 400, error=str(exc), form=form)
+            reason = str(exc)
+            if isinstance(exc, OSError):
+                return render(
+                    request, 400, error="Could not access the exam files.", error_details=reason, form=form
+                )
+            if reason.startswith("invalid exam profile "):
+                return render(
+                    request, 400, error="The exam profile could not be read.", error_details=reason, form=form
+                )
+            return render(request, 400, error=reason.replace(f"{base_dir}/", ""), form=form)
         return render(
             request,
+            exam=exam,
             folder=folder,
             pins=pins,
             quoted_folder=shlex.quote(str(folder)),

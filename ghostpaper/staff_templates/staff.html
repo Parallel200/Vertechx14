@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Ghost Paper</title>
+  <link rel="stylesheet" href="{% block stylesheet %}/static/demo.css{% endblock %}">
+  {% block head %}<script src="/static/staff-navigation.js" defer></script>{% endblock %}
+</head>
+<body class="staff-page">
+  <div class="staff-window">
+    <header class="titlebar">
+      <span class="brand paper-mark">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="3.5" y="2.5" width="13" height="15" rx="3" fill="white" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M7 7h6M7 10h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="12.5" cy="13.5" r="3" fill="currentColor"/>
+        </svg>
+        Ghost Paper
+      </span>
+      <span class="header-context">{% block breadcrumb %}{% endblock %}</span>
+      <span class="title-status">{% block status %}{% endblock %}</span>
+    </header>
+    <nav class="staff-sidebar" aria-label="{% block navigation_label %}Workflow{% endblock %}">
+      {% block sidebar %}{% endblock %}
+    </nav>
+    <main class="staff-main">{% block main %}{% endblock %}</main>
+    <aside class="staff-inspector" aria-label="Task details">
+      <div class="inspector-card">
+        <h2>What is happening</h2>
+        {% block explanation %}{% endblock %}
+      </div>
+      {% block facts %}{% endblock %}
+    </aside>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

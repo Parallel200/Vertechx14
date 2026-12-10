@@ -1,30 +1,70 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ name }} · Ghost Paper</title>
-  <link rel="stylesheet" href="/static/demo.css">
-</head>
-<body>
-  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · holder approval</strong></div></header>
-  <main class="wrap">
-    <h1>{{ name }}</h1>
-    <p>Group · {{ group }}</p>
-    {% if starts_at %}
-    <p>Exam {{ exam }} · Starts {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
-    {% endif %}
-    {% if message %}<p class="selected" role="status">{{ message }}</p>{% endif %}
-    {% for key, fingerprint in releases.items() %}
-    <section>
-      <h2>{{ 'Main papers, all centres' if key == 'main' else 'Reserve paper for centre ' ~ key }}</h2>
-      <p>Share fingerprint · <code>{{ fingerprint }}</code></p>
-      <form method="post" action="/approve">
-        <button name="release" value="{{ key }}">Approve</button>
-      </form>
-    </section>
+{% extends "staff.html" %}
+{% from "staff_macros.html" import approval_ring, release_label %}
+{% set role = group|capitalize %}
+{% block title %}{{ name }}{% endblock %}
+{% block breadcrumb %}{{ role }}{% if exam %} › Exam {{ exam }}{% endif %} › {{ name }}{% endblock %}
+{% block status %}{{ 'Locked' if locked else 'Desk status loaded' if starts_at else 'Desk status unavailable' }}{% endblock %}
+{% block navigation_label %}Releases{% endblock %}
+{% block sidebar %}
+  <h2>Releases</h2>
+  <ul class="task-nav">
+    {% for key in releases %}
+    <li><a href="#release-{{ key }}"{% if loop.first %} class="default-task"{% endif %}>{% if key in published %}<span class="task-check" aria-label="Released">✓</span>{% endif %}{{ release_label(key) }}</a></li>
     {% endfor %}
-    <p><a href="/">Refresh open releases</a></p>
-  </main>
-</body>
-</html>
+    <li><a href="/">Refresh open releases</a></li>
+  </ul>
+{% endblock %}
+{% block main %}
+  <h1>What I'm approving</h1>
+  <p>{{ name }} · {{ role }}</p>
+  {% if locked %}
+  <p class="state-locked">Locked until {{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</p>
+  {% endif %}
+  {% if message %}<p class="{{ 'state-refused' if refused else 'state-approved' }}" role="{{ 'alert' if refused else 'status' }}">{{ message }}</p>{% endif %}
+  {% for key, fingerprint in releases.items() %}
+  <section class="sheet" id="release-{{ key }}">
+    <div class="sheet-body">
+      <h2>{{ release_label(key) }}</h2>
+      {% if key in published %}<p class="state-approved">Released</p>{% endif %}
+      {% if key in approval_counts %}
+      {% set trustees, time_services = approval_counts[key] %}
+      <div class="approval-summary">
+        {{ approval_ring(trustees, thresholds.trustee_threshold, time_services, thresholds.time_service_threshold) }}
+        <div>
+          <p class="hint">Approvals at last refresh</p>
+          <p>{{ trustees }} of {{ thresholds.trustee_threshold }} trustees, {{ time_services }} of {{ thresholds.time_service_threshold }} time services</p>
+        </div>
+      </div>
+      {% else %}
+      <p class="hint">Approval counts unavailable. Refresh open releases to check again.</p>
+      {% endif %}
+    </div>
+    {% if key not in published %}
+    <form class="sheet-foot actions" method="post" action="/approve">
+      <button class="primary" name="release" value="{{ key }}"{% if locked %} disabled{% endif %}>Approve</button>
+    </form>
+    {% endif %}
+  </section>
+  {% else %}
+  <p class="state-waiting">No releases to approve.</p>
+  {% endfor %}
+{% endblock %}
+{% block explanation %}
+  <p>When you approve a release, this page sends your share for that release to the desk.</p>
+  <p>The profile requires {{ thresholds.trustee_threshold }} trustee approvals and {{ thresholds.time_service_threshold }} time service approvals. Time services refuse to approve before the start time.</p>
+  <p>Once the desk has enough eligible approvals, it can read the 17 release words to centre staff.</p>
+{% endblock %}
+{% block facts %}
+  <dl class="key-facts">
+    <dt>Holder</dt><dd>{{ name }}</dd>
+    {% if starts_at %}<dt>Exam starts</dt><dd>{{ starts_at.strftime('%d %b %Y %H:%M %Z') }}</dd>{% endif %}
+  </dl>
+  {% if releases %}
+  <details>
+    <summary>Share fingerprints</summary>
+    {% for key, fingerprint in releases.items() %}
+    <p>{{ release_label(key) }} · <code>{{ fingerprint }}</code></p>
+    {% endfor %}
+  </details>
+  {% endif %}
+{% endblock %}

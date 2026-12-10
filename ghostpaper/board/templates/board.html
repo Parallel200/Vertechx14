@@ -1,77 +1,103 @@
+{% extends "staff.html" %}
 {% from "macros.html" import status, hex_value %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Board · Ghost Paper</title>
-  <link rel="stylesheet" href="/static/demo.css">
-</head>
-<body>
-  <header class="site-header"><div class="wrap header-inner"><strong class="brand">Ghost Paper · board</strong>
-    <nav aria-label="Sections"><a href="/#leak">Leak</a><a href="/#uploads">Uploads</a><a href="/#log">Log</a></nav></div></header>
-  <main class="wrap">
-    <h1>Exam {{ info.exam }}</h1>
-    <section id="leak">
-      <h2>Trace a leak</h2>
+{% block title %}Board{% endblock %}
+{% block breadcrumb %}Board › Exam {{ info.exam }}{% endblock %}
+{% block status %}{{ accepted }} accepted · {{ rejected }} rejected{% endblock %}
+{% block navigation_label %}Sections{% endblock %}
+{% block sidebar %}
+  <h2>Exam board</h2>
+  <ul class="task-nav">
+    <li><a class="default-task" href="/#uploads">Uploads</a></li>
+    <li><a href="/#leak">Leak tracing</a></li>
+    <li><a href="/#log">Log</a></li>
+  </ul>
+{% endblock %}
+{% block main %}
+    <h1>Exam board</h1>
+    <section class="sheet" id="uploads">
+      <div class="sheet-body">
+        <h2>Uploads</h2>
+        <p>{{ accepted }} accepted · {{ rejected }} rejected</p>
+        {% if checks %}
+        <div class="table-wrap"><table>
+          <thead><tr><th>Time (UTC)</th><th>Centre</th><th>Sheets</th><th>Result</th></tr></thead>
+          <tbody>
+            {% for check in checks %}
+            <tr>
+              <td>{{ check.time[:19]|replace('T', ' ') }}</td>
+              <td>{{ check.centre_id or 'unknown' }}</td>
+              <td>{{ check.count if check.count is not none else '–' }}</td>
+              <td><div class="{{ 'state-approved' if check.accepted else 'state-refused' }}">{{ 'Accepted' if check.accepted else 'Rejected · ' ~ check.reason }}</div></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+        {% endif %}
+      </div>
+    </section>
+    <section class="sheet" id="leak">
       <form method="post" action="/leak#leak">
-        <p><label for="leak-text">Paste the leaked questions, in any order</label></p>
-        <p><textarea id="leak-text" name="leak" rows="7" cols="100" required>{{ leak }}</textarea></p>
-        <button>Find the paper</button>
+        <div class="sheet-body">
+          <h2>Leak tracing</h2>
+          <p><label for="leak-text">Paste the leaked questions, in any order</label></p>
+          <p><textarea id="leak-text" name="leak" rows="7" cols="100" required>{{ leak }}</textarea></p>
+        </div>
+        <div class="sheet-foot actions"><button class="primary">Find the paper</button></div>
       </form>
       {% if trace %}
-      <div role="status">
-        <p>{{ status(trace.found, trace.wording, trace.wording) }}</p>
-        {% for match in trace.papers %}
-        {% if match.reserve %}
-        <p>{{ match.paper }} is a reserve paper held by {{ match.centres|length }} centre{{ '' if match.centres|length == 1 else 's' }}: {{ match.centres|join(', ') }}</p>
-        {% elif match.centres %}
-        <p><strong>{{ match.paper }} was assigned to centre {{ match.centres|join(', ') }}</strong> ·
-          {{ status(match.committed, 'matches the commitment made before the exam', 'does not match the commitment') }}</p>
-        {% else %}
-        <p>{{ match.paper }} was not assigned to a centre.</p>
-        {% endif %}
-        {% endfor %}
-        {% if trace.found %}<p>This shows which paper leaked. It does not prove who leaked it.</p>{% endif %}
+      <div class="sheet-body">
+        <div class="trace-result" role="status">
+          {% if trace.found %}
+          <h3 class="trace-match">Fits {% if trace.papers|length > 1 %}a mix of {% endif -%}
+            {% for match in trace.papers -%}
+            {{ 'reserve paper' if match.reserve else 'committed paper' if match.committed else 'paper' }} {{ match.paper }}{% if match.centres %} · centre{{ 's' if match.centres|length > 1 else '' }} {{ match.centres|join(', ') }}{% endif %}{% if not loop.last %} and {% endif %}
+            {%- endfor %}</h3>
+          <p>High confidence in the {{ 'combined match' if trace.papers|length > 1 else 'paper match' }}. Treat this as a lead. The match alone cannot establish who leaked it.</p>
+          {% else %}
+          <p class="state-waiting">There is no reliable match for these questions.</p>
+          {% endif %}
+          <details>
+            <summary>Details</summary>
+            <p>{{ trace.wording }}</p>
+            {% for match in trace.papers if not match.reserve %}
+            <p>{{ match.paper }} · {{ status(match.committed, 'matches the commitment made before the exam', 'does not match the commitment') }}</p>
+            {% endfor %}
+          </details>
+        </div>
       </div>
       {% endif %}
     </section>
-    <section id="uploads">
-      <h2>Answer uploads</h2>
-      <p>{{ accepted }} accepted · {{ rejected }} rejected</p>
-      {% if checks %}
-      <div class="table-wrap"><table>
-        <thead><tr><th>Time (UTC)</th><th>Centre</th><th>Sheets</th><th>Result</th></tr></thead>
-        <tbody>
-          {% for check in checks %}
-          <tr>
-            <td>{{ check.time[:19]|replace('T', ' ') }}</td>
-            <td>{{ check.centre_id or 'unknown' }}</td>
-            <td>{{ check.count if check.count is not none else '–' }}</td>
-            <td>{{ status(check.accepted, 'accepted', 'rejected') }}{% if not check.accepted %}: {{ check.reason }}{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table></div>
-      {% endif %}
+    <section class="sheet" id="log">
+      <div class="sheet-body">
+        <h2>Transparency log</h2>
+        <details>
+          <summary>Details</summary>
+          <p>{{ log_size }} entries · root {{ hex_value(log_root) }}</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>No.</th><th>Time (UTC)</th><th>Event</th><th>Centre</th></tr></thead>
+            <tbody>
+              {% for event in events %}
+              <tr>
+                <td>{{ event.seq }}</td>
+                <td>{{ event.time[:19]|replace('T', ' ') }}</td>
+                <td>{{ event.type|replace('_', ' ') }}</td>
+                <td>{{ event.data.centre if event.data.centre is defined and event.data.centre is not none else '' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table></div>
+        </details>
+      </div>
     </section>
-    <section id="log">
-      <h2>Transparency log</h2>
-      <p>{{ log_size }} entries · root {{ hex_value(log_root) }}</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>No.</th><th>Time (UTC)</th><th>Event</th><th>Centre</th></tr></thead>
-        <tbody>
-          {% for event in events %}
-          <tr>
-            <td>{{ event.seq }}</td>
-            <td>{{ event.time[:19]|replace('T', ' ') }}</td>
-            <td>{{ event.type|replace('_', ' ') }}</td>
-            <td>{{ event.data.centre if event.data.centre is defined and event.data.centre is not none else '' }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table></div>
-    </section>
-  </main>
-</body>
-</html>
+{% endblock %}
+{% block explanation %}
+  <p>Use Uploads to check which centre submissions the board accepted or rejected. Rejected entries show a reason.</p>
+  <p>When investigating a leak, paste the questions to check which paper and centre they match. Treat a match as a lead and investigate further.</p>
+  <p>The transparency log shows recorded exam events and its current root.</p>
+{% endblock %}
+{% block facts %}
+  <dl class="key-facts">
+    <dt>Exam</dt><dd>{{ info.exam }}</dd>
+    <dt>Log entries</dt><dd>{{ log_size }}</dd>
+  </dl>
+{% endblock %}

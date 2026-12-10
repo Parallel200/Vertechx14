@@ -154,6 +154,7 @@ def client(tmp_path):
 def form_for(client, **overrides):
     page = client.get("/")
     assert page.status_code == 200
+    assert 'class="header-context">Exam body</span>' in page.text
     assert "Candidates per centre" in page.text
     assert 'type="file"' in page.text
     token = re.search(r'name="csrf_token" value="([^"]+)"', page.text)[1]
@@ -203,8 +204,13 @@ def test_setup_page_upload_and_one_time_pins(client, tmp_path):
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
     assert re.search(r"C001</th><td>\d{6}</td><td>\d{6}</td>", result.text)
-    assert "shown once and are not stored" in result.text
-    assert str(tmp_path / "exam") in result.text
+    assert 'class="header-context">Exam body › Exam SAMPLE1</span>' in result.text
+    assert '<h1 class="state-approved">Exam created</h1>' in result.text
+    assert "Write these down now. They are not stored and cannot be shown again." in result.text
+    main, details = result.text.split("<details>", 1)
+    assert "<th>Centre</th><th>PIN 1</th><th>PIN 2</th>" in main
+    assert str(tmp_path / "exam") not in main and "uv run" not in main
+    assert str(tmp_path / "exam") in details.split("</details>", 1)[0] and "uv run" in details
     assert (tmp_path / "exam" / "board" / "questions.csv").read_bytes() == contents
     assert post(client, form).status_code == 403
     assert post(client, form_for(client)).status_code == 400

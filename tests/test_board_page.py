@@ -80,6 +80,7 @@ def test_uploads_for_both_slots_show_on_the_page(exam, clients, tmp_path):
     assert app.state.translog.size == before + 3
 
     text = page.get("/").text
+    assert 'class="header-context">Board › Exam VTX14</span>' in text
     assert "2 accepted · 1 rejected" in text
     assert "invalid terminal signature for C003-001" in text
     assert f"{before + 3} entries" in text and "upload rejected" in text
@@ -93,17 +94,22 @@ def test_leak_names_the_centre(clients):
         f"{number}. {bank.get(qid).text}" for number, qid in enumerate(paper["qids"][20:34], start=1)
     )
     text = page.post("/leak", data={"leak": leak}).text
-    assert f"{paper['paper_id']} was assigned to centre C002" in text
+    result = text.split('<div class="trace-result" role="status">', 1)[1].lstrip()
+    assert result.startswith(
+        f'<h3 class="trace-match">Fits committed paper {paper["paper_id"]} · centre C002</h3>'
+    )
     assert "matches the commitment made before the exam" in text
 
     (reserve, centres), *_ = board.contingency.items()
     paper = next(paper for paper in board.papers if paper["paper_id"] == reserve)
     leak = "\n".join(f"{number}. {bank.get(qid).text}" for number, qid in enumerate(paper["qids"][:14], 1))
     text = page.post("/leak", data={"leak": leak}).text
-    assert f"{reserve} is a reserve paper held by {len(centres)} centre" in text
+    assert f"Fits reserve paper {reserve} · centre" in text
+    assert ", ".join(centres) in text
 
     text = page.post("/leak", data={"leak": "1. What is <b>this</b>?"}).text
-    assert "no reliable match" in text and "&lt;b&gt;" in text and "was assigned" not in text
+    assert 'class="state-waiting">There is no reliable match' in text
+    assert "&lt;b&gt;" in text and 'class="trace-match"' not in text
 
 
 def test_page_is_local_only(clients):

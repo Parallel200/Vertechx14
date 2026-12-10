@@ -166,6 +166,62 @@ def test_contingency_release_opens_the_reserve_paper(exam):
     assert "reserve paper" in page.get("/").text
 
 
+def test_operator_page_marks_the_current_step(exam):
+    folder, pins = exam
+    message, _ = release(folder)
+    page = operator(folder)
+    text = page.get("/").text
+    assert 'class="header-context">Exam centre › Exam VTX14 › Centre C002</span>' in text
+    assert '<li aria-current="step">1. Unlock the paper</li>' in text
+    assert '<section class="sheet" aria-current="step">' in text
+    assert "<h2>1. Unlock the paper</h2>" in text
+    assert text.count('<details class="state-locked">') == 3
+    assert text.count('<button class="primary"') == 1
+
+    assert page.post("/unlock", json={"release": message, "pins": pins}).status_code == 200
+    current = (
+        page.get("/")
+        .text.split('<section class="sheet" aria-current="step">', 1)[1]
+        .split("</section>", 1)[0]
+    )
+    assert '<button class="primary" data-action="start">Start</button>' in current
+
+
+def test_operator_word_entry_and_native_fallback(exam):
+    folder, pins = exam
+    message, _ = release(folder)
+    page = operator(folder)
+    text = page.get("/").text
+    assert '<div id="guided-entry" hidden>' in text
+    assert '<p id="release-field">' in text
+    assert '<textarea name="release"' in text
+    assert "Paste the release message instead" in text
+    headings = [text.index(f"Words {first}–{last}") for first, last in [(1, 4), (5, 8), (9, 12), (13, 17)]]
+    assert headings == sorted(headings)
+    assert all(f'aria-label="Word {slot}, empty"' in text for slot in range(1, 18))
+    assert text.count('class="word-tile"') == 17
+
+    form = {"release": message, "first": pins[0], "second": pins[1]}
+    assert page.post("/", data=form, headers={"Origin": "http://evil.example"}).status_code == 403
+    reply = page.post("/", data=form, follow_redirects=False)
+    assert (reply.status_code, reply.headers["location"]) == (303, "/")
+    assert page.get("/status").json()["step"] == "unlocked"
+
+
+def test_operator_serves_the_release_word_list(exam):
+    page = operator(exam[0])
+    response = page.get("/words.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    words = response.text.splitlines()
+    assert len(words) == len(set(words)) == 2048
+    assert len({word[:4] for word in words}) == 2048
+    style = page.get("/style.css")
+    for header in ("content-security-policy", "cache-control"):
+        assert response.headers[header] == style.headers[header]
+    assert page.get("/words.txt", headers={"Host": "evil.example"}).status_code == 403
+
+
 def test_operator_page_refuses_other_sites(exam):
     page = operator(exam[0])
     assert page.get("/", headers={"Host": "evil.example"}).status_code == 403
