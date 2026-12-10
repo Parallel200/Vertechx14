@@ -73,7 +73,9 @@ uv run python scripts/demo_kms_release.py --state data/release.json
 uv run python scripts/nitro_aws.py cleanup             # delete everything again
 ```
 
-`deploy` creates one KMS key, one security group (port 8080 from your address only), two snapshots, two AMIs and two `t3.small` instances in `ap-south-1`. Both instances together cost about 0.06 USD per hour. Everything is tagged `project=ghostpaper-18`, and `cleanup` deletes only what has that tag. Uploading takes several minutes per image. A hub accepts one key per boot, so run `deploy` again to repeat the demo from the start.
+`deploy` creates one KMS key, one security group (port 8080 from your address only), two snapshots, two AMIs and two `t8i.small` instances in `ap-south-1`. Both instances with their public addresses cost about 0.064 USD per hour. `t3.small` boots the image but cannot attest: its NitroTPM stores at most 2048 bytes per entry and a document needs up to 8192. Everything is tagged `project=ghostpaper-18`, and `cleanup` deletes only what has that tag. Uploading takes several minutes per image. A hub accepts one key per boot. To repeat the demo, start a fresh one with `nitro_aws.py relaunch --hub ghostpaper-hub --state data/release.json`.
+
+The output of a real run is in [docs/kms-release.md](../docs/kms-release.md).
 
 **Limits:** KMS proves which image booted, not that the running machine was never attacked afterwards. Anyone who may change the key policy can weaken the rule, so in production a separate administrator must own the key. The unlock step does not use the released key yet.
 
