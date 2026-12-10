@@ -250,3 +250,62 @@ following fields.
 | `count` | Candidate count from the parsed record, or null |
 | `root` | Hex Merkle root from the parsed record, or null |
 | `record_sha256` | Hex SHA-256 digest of the submitted record bytes, or null if unavailable |
+
+## Transparency log
+
+The transparency log stores one canonical JSON object per line with fields `seq`,
+`time`, `type`, and `data`. Sequence numbers start at zero, `time` is a UTC ISO
+8601 timestamp, and `data` is a JSON object. Event types are `package_sealed`,
+`assignment_root`, `device_key_registered`, `package_received`, `shares_published`,
+`r_accepted`, `unlock`, `attestation_result`, `contingency_release`,
+`answers_committed`, `upload_accepted`, and `upload_rejected`. Board upload events
+carry `centre`, `count`, `root`, `record_sha256`, and `reason`. Unavailable values
+are JSON null. Set `GHOSTPAPER_TRANSLOG` to the JSON Lines path to enable board logging.
+
+Leaves are SHA-256 of byte `0x00` followed by the canonical entry bytes, excluding
+the line feed. Inner nodes are SHA-256 of byte `0x01` followed by the left and
+right hashes. The empty root is SHA-256 of the empty byte string. Tree construction
+and proofs follow [RFC 9162 §2.1](https://www.rfc-editor.org/rfc/rfc9162.html#section-2.1).
+
+The board and trustees sign the same Ed25519 message:
+
+```text
+b"ghostpaper/checkpoint/v1\x00" || uint16_be(log_id UTF-8 byte length) ||
+log_id UTF-8 bytes || uint64_be(size) || 32-byte Merkle root
+```
+
+Checkpoint JSON has `log_id`, `size`, a hexadecimal `root`, a base64
+`board_signature`, and a `cosignatures` object mapping trustee IDs to base64
+signatures. A valid checkpoint has the board signature and at least three
+valid co-signatures from the five distinct trustees in the exam roster,
+including at least one trustee with role `external`.
+
+A witness verifies the board signature first. After its first co-signature,
+it checks the log ID and verifies a consistency proof from its saved size and
+root before signing again. It atomically saves the new log ID, size, and root
+before releasing the co-signature. An equal-size checkpoint requires the same
+root and an empty proof. Trustees keep their witness state independently of
+the board. Auditors compare new heads against previously saved, authenticated
+checkpoints to detect rewrites.
+
+Roster JSON associates each trustee ID with a base64 raw 32-byte Ed25519 public key
+and role `internal` or `external`:
+
+```json
+{"trustees":{"X1":{"key":"<base64 raw public key>","role":"external"}}}
+```
+
+The exam roster has three internal trustees and two external trustees (outsiders).
+Either outsider can supply the required external co-signature if the other
+is unavailable.
+
+On exam morning, check whether the available trustees can co-sign a checkpoint.
+Pass their roster IDs as a comma-separated list.
+
+```sh
+python -m ghostpaper.integrity.translog readiness --roster roster.json --available T1,T2,X1
+```
+
+The command prints a readiness message and exits with status 0 when at least
+three trustees are available, including at least one outsider. It exits with
+status 1 if the available trustees fall short or the roster is invalid.

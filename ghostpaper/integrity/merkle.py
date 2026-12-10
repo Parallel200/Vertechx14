@@ -90,3 +90,82 @@ def verify_inclusion(leaf: bytes, index: int, tree_size: int, proof: Sequence[by
         fn >>= 1
         sn >>= 1
     return sn == 0 and compare_digest(computed, root)
+
+
+def consistency_proof_from_leaf_hashes(leaves: Sequence[bytes], old_size: int) -> list[bytes]:
+    """Return the RFC 9162 proof that the old tree is a prefix of these leaves."""
+    if type(old_size) is not int or not 0 <= old_size <= len(leaves):
+        raise ValueError("old size is outside the tree")
+    if old_size == 0:
+        return []
+
+    proof = []
+
+    def subproof(start: int, stop: int, known_root: bool) -> None:
+        if old_size == stop:
+            if not known_root:
+                proof.append(_subtree_root(leaves, start, stop))
+            return
+        middle = _split(start, stop)
+        if old_size <= middle:
+            subproof(start, middle, known_root)
+            proof.append(_subtree_root(leaves, middle, stop))
+        else:
+            subproof(middle, stop, False)
+            proof.append(_subtree_root(leaves, start, middle))
+
+    subproof(0, len(leaves), True)
+    return proof
+
+
+def consistency_proof(entries: Sequence[bytes], old_size: int) -> list[bytes]:
+    return consistency_proof_from_leaf_hashes([leaf_hash(entry) for entry in entries], old_size)
+
+
+def verify_consistency(
+    old_size: int, new_size: int, old_root: bytes, new_root: bytes, proof: Sequence[bytes]
+) -> bool:
+    """Verify an RFC 9162 consistency proof between two tree heads."""
+    try:
+        if (
+            type(old_size) is not int
+            or type(new_size) is not int
+            or not 0 <= old_size <= new_size
+            or not _is_hash(old_root)
+            or not _is_hash(new_root)
+            or not isinstance(proof, Sequence)
+            or isinstance(proof, (bytes, bytearray, str))
+        ):
+            return False
+        if old_size == new_size:
+            return compare_digest(old_root, new_root) and len(proof) == 0
+        if old_size == 0:
+            return len(proof) == 0
+        if not proof:
+            return False
+
+        fn, sn = old_size - 1, new_size - 1
+        while fn & 1:
+            fn >>= 1
+            sn >>= 1
+        path = iter(proof)
+        first = old_root if (old_size & (old_size - 1)) == 0 else next(path)
+        if not _is_hash(first):
+            return False
+        old_hash = new_hash = first
+        for sibling in path:
+            if sn == 0 or not _is_hash(sibling):
+                return False
+            if fn & 1 or fn == sn:
+                old_hash = node_hash(sibling, old_hash)
+                new_hash = node_hash(sibling, new_hash)
+                while fn and not fn & 1:
+                    fn >>= 1
+                    sn >>= 1
+            else:
+                new_hash = node_hash(new_hash, sibling)
+            fn >>= 1
+            sn >>= 1
+        return sn == 0 and compare_digest(old_hash, old_root) and compare_digest(new_hash, new_root)
+    except Exception:
+        return False

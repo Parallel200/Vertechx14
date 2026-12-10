@@ -12,8 +12,9 @@ from fastapi.responses import JSONResponse
 
 from ghostpaper.board.accepted import AcceptedRecords
 from ghostpaper.board.keys import KeyRegistry
-from ghostpaper.board.uploads import UploadResult, audit_upload, verify_upload
+from ghostpaper.board.uploads import UploadResult, log_upload, verify_upload
 from ghostpaper.integrity.audit import AuditLog
+from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
@@ -30,6 +31,10 @@ app.state.audit = AuditLog(os.environ.get("GHOSTPAPER_AUDIT_LOG", "data/audit.js
 app.state.accepted = AcceptedRecords(os.environ.get("GHOSTPAPER_ACCEPTED_RECORDS", "data/accepted.sqlite"))
 
 
+translog_path = os.environ.get("GHOSTPAPER_TRANSLOG")
+app.state.translog = TransparencyLog(translog_path) if translog_path else None
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"service": "board", "exam": profile.exam.id}
@@ -41,7 +46,7 @@ def _upload_response(result: UploadResult, *, rejection_status: int = 422) -> JS
 
 def _reject_upload(reason: str, record: bytes | None = None, *, status_code: int = 422) -> JSONResponse:
     result = UploadResult(False, reason)
-    audit_upload(app.state.audit, result, record)
+    log_upload(app.state.audit, getattr(app.state, "translog", None), result, record)
     return _upload_response(result, rejection_status=status_code)
 
 
@@ -81,5 +86,6 @@ async def uploads(request: Request) -> JSONResponse:
         audit=app.state.audit,
         terminal_keys=app.state.terminal_keys,
         accepted=app.state.accepted,
+        translog=getattr(app.state, "translog", None),
     )
     return _upload_response(result)
