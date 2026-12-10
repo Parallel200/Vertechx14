@@ -198,3 +198,30 @@ are base64.
 ```json
 {"close_record":"...","sheets":[{"candidate_id":"C042-001","sheet":"...","signature":"..."}]}
 ```
+
+The board's `POST /uploads` accepts this object. The board decodes the record,
+looks up the hub key registered to its centre, verifies the signature, and
+checks the exam tag and slot. It then validates the sheets, checks candidate
+IDs for duplicates, and checks the centre and count before recomputing and
+comparing the Merkle root. The response has `accepted`, `reason`, `centre_id`,
+`count` and `root`, with status 200 if accepted and 422 if not.
+
+The board does not check the terminal signatures, because it holds no terminal
+keys. The hub checks each one when the candidate submits.
+
+## Audit event
+
+When a log is configured, each upload check appends one canonical JSON
+object followed by a newline and syncs it to disk. An event has the
+following fields.
+
+| Field | Value |
+| --- | --- |
+| `time` | UTC timestamp in ISO 8601 |
+| `event` | `upload_check` |
+| `accepted` | Boolean decision |
+| `reason` | Human-readable reason |
+| `centre_id` | Centre label from the parsed record, or null |
+| `count` | Candidate count from the parsed record, or null |
+| `root` | Hex Merkle root from the parsed record, or null |
+| `record_sha256` | Hex SHA-256 digest of the submitted record bytes, or null if unavailable |

@@ -1,0 +1,94 @@
+"""Verify answer uploads against the registered hub's signed close record."""
+
+from collections.abc import Collection, Mapping
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from ghostpaper.integrity.audit import AuditLog
+from ghostpaper.integrity.close_record import CloseRecord, parse_record, sheet_leaf, verify_record
+from ghostpaper.integrity.merkle import merkle_root
+from ghostpaper.integrity.sheets import decode_sheet
+from ghostpaper.release.shares import exam_tag
+
+
+@dataclass(frozen=True)
+class UploadResult:
+    accepted: bool
+    reason: str
+    centre_id: str | None = None
+    count: int | None = None
+    root: str | None = None
+
+
+def audit_upload(audit: AuditLog | None, result: UploadResult, record: bytes | None) -> None:
+    if audit is not None:
+        digest = sha256(record).hexdigest() if isinstance(record, bytes) else None
+        audit.append("upload_check", **asdict(result), record_sha256=digest)
+
+
+def centre_label(centre: int) -> str:
+    return f"C{centre:03d}"
+
+
+def _check_upload(
+    data: bytes,
+    record: CloseRecord,
+    entries: list[dict],
+    hub_keys: Mapping[str, Ed25519PublicKey],
+    exam: str,
+    slots: Collection[int],
+) -> None:
+    if record.centre == 0:
+        raise ValueError("close record centre number must be in 1..65535")
+    centre_id = centre_label(record.centre)
+    hub_key = hub_keys.get(centre_id)
+    if hub_key is None:
+        raise ValueError(f"unregistered centre {centre_id}")
+    verify_record(data, hub_key)
+    if record.exam_tag != exam_tag(exam):
+        raise ValueError("close record exam does not match")
+    if record.slot not in slots:
+        raise ValueError("close record slot does not match")
+    if not isinstance(entries, list):
+        raise ValueError("sheets must be a list")
+    sheets = {}
+    for entry in entries:
+        sheet_bytes, sheet = decode_sheet(entry)
+        if sheet["candidate_id"] in sheets:
+            raise ValueError("duplicate candidate_id in uploaded sheets")
+        sheets[sheet["candidate_id"]] = sheet_bytes
+        if sheet["centre"] != record.centre:
+            raise ValueError("uploaded sheet centre does not match the close record")
+    if len(sheets) != record.count:
+        raise ValueError("uploaded sheet count does not match the close record")
+    leaves = [sheet_leaf(exam, record.slot, record.centre, *item) for item in sorted(sheets.items())]
+    if merkle_root(leaves) != record.root:
+        raise ValueError("Merkle root mismatch: uploaded answers differ from the hub's signed close record")
+
+
+def verify_upload(
+    record: bytes,
+    sheets: list[dict],
+    hub_keys: Mapping[str, Ed25519PublicKey],
+    *,
+    exam: str,
+    slots: Collection[int],
+    audit: AuditLog | None,
+) -> UploadResult:
+    parsed = None
+    try:
+        parsed = parse_record(record)
+        _check_upload(record, parsed, sheets, hub_keys, exam, slots)
+    except ValueError as exc:
+        accepted, reason = False, str(exc)
+    else:
+        accepted, reason = True, "upload matches the hub's signed close record"
+
+    if parsed is None:
+        result = UploadResult(accepted, reason)
+    else:
+        result = UploadResult(accepted, reason, centre_label(parsed.centre), parsed.count, parsed.root.hex())
+    audit_upload(audit, result, record)
+    return result

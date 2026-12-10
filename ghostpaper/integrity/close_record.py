@@ -36,13 +36,18 @@ def sign_record(record: CloseRecord, hub_key: Ed25519PrivateKey) -> bytes:
     return body + hub_key.sign(body)
 
 
-def verify_record(data: bytes, hub_pub: Ed25519PublicKey) -> CloseRecord:
-    """Check the hub's signature and return the record's fields."""
+def parse_record(data: bytes) -> CloseRecord:
+    """Read the record's fields without checking the signature."""
     if len(data) != RECORD_SIZE:
         raise ValueError(f"close record must be {RECORD_SIZE} bytes")
-    body, signature = data[: BODY.size], data[BODY.size :]
+    return CloseRecord(*BODY.unpack(data[: BODY.size]))
+
+
+def verify_record(data: bytes, hub_pub: Ed25519PublicKey) -> CloseRecord:
+    """Check the hub's signature and return the record's fields."""
+    record = parse_record(data)
     try:
-        hub_pub.verify(signature, body)
+        hub_pub.verify(data[BODY.size :], data[: BODY.size])
     except InvalidSignature as exc:
         raise ValueError("invalid close record signature") from exc
-    return CloseRecord(*BODY.unpack(body))
+    return record

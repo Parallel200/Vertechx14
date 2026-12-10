@@ -9,7 +9,8 @@ from ghostpaper.hub.app import app as hub_app
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_health_endpoints():
+def test_health_endpoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(board_app.state.audit, "path", tmp_path / "audit.jsonl")
     assert TestClient(board_app).get("/health").json() == {"service": "board", "exam": "VTX14"}
     assert TestClient(hub_app).get("/health").json() == {"service": "hub", "exam": "VTX14"}
 
