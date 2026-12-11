@@ -152,7 +152,7 @@ def verify_upload(
         parsed = parse_record(record)
         _check_upload(record, parsed, sheets, hub_keys, exam, slots, terminal_keys=terminal_keys, boot=boot)
         if accepted is not None:
-            accepted.keep(parsed, record)
+            accepted.keep(parsed, record, sheets)
     except ValueError as exc:
         passed, reason = False, str(exc)
         if isinstance(exc, CandidateError):

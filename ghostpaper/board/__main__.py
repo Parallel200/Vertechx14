@@ -41,7 +41,9 @@ def main() -> None:
         use_exam(board)
     except (OSError, ValueError, KeyError) as exc:
         parser.error(f"cannot open the exam folder: {exc}")
-    pages = create_pages(board, audit=app.state.audit, translog=app.state.translog)
+    pages = create_pages(
+        board, audit=app.state.audit, translog=app.state.translog, accepted=app.state.accepted
+    )
     with serve(pages, port=args.page_port) as page:
         print(f"Board page: http://{page}")
         print(f"Uploads:    http://{args.host}:{args.port}/uploads", flush=True)
