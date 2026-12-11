@@ -1,4 +1,4 @@
-"""Serve the Parallel200 demo."""
+"""Serve the Parallel demo."""
 
 import argparse
 from pathlib import Path

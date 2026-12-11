@@ -2,6 +2,7 @@
 
 | Item | Where to find it |
 |---|---|
+| Slides | [PDF](Parallel-Vertechx-14.pdf) · [PowerPoint](Parallel-Vertechx-14.pptx) |
 | Demo video | [Watch (silent)](demo.mp4) |
 | Pitch | [Short](pitch-short.md) · [Full](pitch-long.md) |
 | Financial report | [Price, costs and payback](financial-report.md) |

@@ -1,1 +1,1 @@
-"""Offline demo screens for Parallel200."""
+"""Offline demo screens for Parallel."""
