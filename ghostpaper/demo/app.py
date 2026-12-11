@@ -79,9 +79,7 @@ def create_app(*, directory: Path | None = None, scenario: Scenario | None = Non
         app.state.chart = fairness_chart(app.state.scenario.fairness)
         yield
 
-    app = FastAPI(
-        title="Parallel demo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
-    )
+    app = FastAPI(title="Parallel demo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(env=Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True))
 
