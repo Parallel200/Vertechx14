@@ -1,6 +1,6 @@
-# Parallel200
+# Parallel
 
-Parallel200 addresses early exam-paper leaks and disputes over which answers a centre submitted. It generates balanced per-centre papers, seals them for release, and checks uploads against signed close records. Leak matching can identify a paper that fits the evidence. See the exam-day flow and threat model below.
+Parallel addresses early exam-paper leaks and disputes over which answers a centre submitted. It generates balanced per-centre papers, seals them for release, and checks uploads against signed close records. Leak matching can identify a paper that fits the evidence. See the exam-day flow and threat model below.
 
 ## Start here
 

@@ -28,7 +28,7 @@ class Unlock(BaseModel):
 
 
 def create_operator_app(centre: Centre, port: int) -> FastAPI:
-    app = FastAPI(title="Parallel200 centre operator", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel centre operator", docs_url=None, redoc_url=None, openapi_url=None)
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @app.middleware("http")

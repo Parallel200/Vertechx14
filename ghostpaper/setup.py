@@ -329,7 +329,7 @@ def start_time(text: str) -> datetime:
 
 def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
     """Serve the localhost exam setup form."""
-    app = FastAPI(title="Parallel200 setup", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel setup", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).with_name("board") / "templates")
     base_dir = base_dir.resolve()
     build_lock = Lock()

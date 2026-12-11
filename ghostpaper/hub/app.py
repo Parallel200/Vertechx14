@@ -1,4 +1,4 @@
-"""Parallel200 hub web app."""
+"""Parallel hub web app."""
 
 import json
 import os
@@ -15,7 +15,7 @@ from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.profile import load_profile
 
 profile = load_profile()
-app = FastAPI(title="Parallel200 hub")
+app = FastAPI(title="Parallel hub")
 app.state.terminal_gate = None  # TerminalGate or BootGate, set when the hub is provisioned
 app.state.paper = None  # str, set when the hub unlocks the paper
 app.state.exam = None  # ExamSession, set when the hub starts the exam

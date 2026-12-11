@@ -87,7 +87,7 @@ def create_pages(
     accepted: AcceptedRecords,
     bank: Bank | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Parallel200 board page", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel board page", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).resolve().parent / "templates")
     leaks = LeakDesk(board, bank if bank is not None else load_exam_bank(board.path))
 

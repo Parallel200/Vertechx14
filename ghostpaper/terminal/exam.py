@@ -62,7 +62,7 @@ def create_app(
     `prove` answers the hub's challenge. By default the terminal measures its own files.
     """
     prove = prove or (lambda nonce: answer(candidate_id, key, nonce, directory))
-    app = FastAPI(title="Parallel200 terminal")
+    app = FastAPI(title="Parallel terminal")
     stylesheet = (directory / "static" / "style.css").read_bytes()
 
     @app.get("/style.css")

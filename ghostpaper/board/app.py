@@ -1,4 +1,4 @@
-"""Parallel200 board web app."""
+"""Parallel board web app."""
 
 import json
 import os
@@ -23,7 +23,7 @@ UPLOAD_TOO_LARGE = "upload is larger than 8 MiB"
 TOO_MANY_REJECTED = "too many rejected uploads, try again later"
 
 profile = load_profile()
-app = FastAPI(title="Parallel200 board")
+app = FastAPI(title="Parallel board")
 registry_path = Path(os.environ.get("GHOSTPAPER_KEYS", "data/keys.json"))
 registry = KeyRegistry.load(registry_path) if registry_path.exists() else KeyRegistry()
 app.state.hub_keys = registry.hubs
