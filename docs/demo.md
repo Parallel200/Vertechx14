@@ -41,3 +41,14 @@ uv run python -c 'from pathlib import Path; from ghostpaper.demo.scenario import
 ```
 
 The app displays the snapshot’s recorded results. Treat the directory as trusted demo input.
+
+## Release phone call
+
+When the main release reaches quorum, the release desk can phone offline centres and read the 17 words. Fill the Twilio settings in `.env` (see `.env.example`), then start the desk with them:
+
+```sh
+uv run --env-file .env python -m ghostpaper.release.desk <exam folder>
+uv run --env-file .env python -m ghostpaper.release.phone   # one test call with 17 random words
+```
+
+The call reads each word twice, then the full list, and replays everything when the caller presses a key. The default voice is `Polly.Aditi`; set `GHOSTPAPER_CALL_VOICE` to change it. Trial Twilio accounts refuse inline call scripts, so the desk falls back to Twilio's echo service (`twimlets.com/echo`). The words are public once released and the hub checks them against H(R), so the call channel carries no secret; a centre still needs its two PINs.
