@@ -42,7 +42,7 @@ uv run python -B -X pycache_prefix=/nonexistent -m ghostpaper.terminal.exam --hu
 
 ## Limits
 
-- Setup creates all keys, so run it on an offline machine. Give each candidate key only to its own exam PC,
+- Setup creates all keys and PINs, so run it on an offline machine. Give each candidate key only to its own exam PC,
   then delete the key from the setup machine.
 - The hub uses both PINs to decrypt the centre device key in `device-key.json`. The app slows repeated
   wrong attempts. Someone with a copy of the centre folder can still guess PINs offline.

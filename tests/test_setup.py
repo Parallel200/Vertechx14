@@ -171,6 +171,8 @@ def test_command(tmp_path):
     command = [sys.executable, "-m", "ghostpaper.setup", tmp_path / "exam", "--centres", "1"]
     run = subprocess.run([*command, "--start", "2026-12-20T10:00+05:30"], capture_output=True, text=True)  # noqa: S603
     assert run.returncode == 0, run.stderr
-    assert "C001" in run.stdout and "2026-12-20" in run.stdout
+    assert "pin-slips" in run.stdout and "2026-12-20" in run.stdout
+    for slip in (tmp_path / "exam" / "pin-slips").iterdir():
+        assert slip.read_text().split("PIN ")[1].strip() not in run.stdout
     assert (tmp_path / "exam" / "board" / "board.key").stat().st_mode & 0o077 == 0
     assert subprocess.run(command, capture_output=True).returncode == 1  # noqa: S603

@@ -34,7 +34,9 @@ def clients(exam, monkeypatch):
     monkeypatch.setattr(app, "state", State())
     board = load_board(exam)
     use_exam(board)
-    pages = create_pages(board, audit=app.state.audit, translog=app.state.translog)
+    pages = create_pages(
+        board, audit=app.state.audit, translog=app.state.translog, accepted=app.state.accepted
+    )
     return board, TestClient(app), TestClient(pages, base_url=PAGE, headers={"origin": PAGE})
 
 
@@ -70,6 +72,9 @@ def closed_upload(exam, label, slot, tmp_path, terminal_key=None):
 
 def test_uploads_for_both_slots_show_on_the_page(exam, clients, tmp_path):
     board, uploads, page = clients
+    header = "centre,slot,candidate_id,paper_id,version,question_id,answer\r\n"
+    assert page.get("/answers.csv").text == header
+    assert "Download answers" not in page.get("/").text
     before = app.state.translog.size
     for label, slot in (("C001", MAIN_SLOT), ("C002", CONTINGENCY_SLOT)):
         reply = uploads.post("/uploads", json=closed_upload(exam, label, slot, tmp_path))
@@ -84,6 +89,12 @@ def test_uploads_for_both_slots_show_on_the_page(exam, clients, tmp_path):
     assert "2 accepted · 1 rejected" in text
     assert "invalid terminal signature for C003-001" in text
     assert f"{before + 3} entries" in text and "upload rejected" in text
+
+    assert "Download answers" in text
+    reply = page.get("/answers.csv")
+    assert "answers.csv" in reply.headers["content-disposition"]
+    rows = [f"C001,{MAIN_SLOT},C001-001,P,1,T00-Q0000,A", f"C002,{CONTINGENCY_SLOT},C002-001,P,1,T00-Q0000,A"]
+    assert reply.text == header + "".join(f"{row}\r\n" for row in rows)
 
 
 def test_leak_names_the_centre(clients):

@@ -1,9 +1,9 @@
 # Exam profile: every fixed condition lives here, so the same code serves other exams.
-# Values below are the Ghost Paper fixed conditions.
+# Values below are the Parallel200 fixed conditions.
 
 [exam]
 id = "VTX14"
-name = "Ghost Paper demo exam"
+name = "Parallel200 demo exam"
 mode = "per-centre"        # per-centre | few-sets | national
 tiers = 1                  # difficulty tiers (1 = all papers equally balanced)
 

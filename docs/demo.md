@@ -1,4 +1,4 @@
-# Ghost Paper demo screens
+# Parallel200 demo screens
 
 Run from the repository root and open <http://127.0.0.1:8090>.
 

@@ -62,7 +62,7 @@ def create_app(
     `prove` answers the hub's challenge. By default the terminal measures its own files.
     """
     prove = prove or (lambda nonce: answer(candidate_id, key, nonce, directory))
-    app = FastAPI(title="Ghost Paper terminal")
+    app = FastAPI(title="Parallel200 terminal")
     stylesheet = (directory / "static" / "style.css").read_bytes()
 
     @app.get("/style.css")
@@ -97,7 +97,14 @@ def create_app(
         except HTTPException as exc:  # for example, before the hub starts the exam
             if "text/html" not in request.headers.get("accept", ""):
                 raise
-            return HTMLResponse(WAITING.render(candidate_id=candidate_id, reason=exc.detail), exc.status_code)
+            pc_refused = exc.status_code == 403 and exc.detail in (
+                "terminal did not boot the approved image",
+                "terminal files do not match the approved manifest",
+            )
+            return HTMLResponse(
+                WAITING.render(candidate_id=candidate_id, reason=exc.detail, pc_refused=pc_refused),
+                exc.status_code,
+            )
 
     @app.post("/submit")
     def submit(body: Answers) -> dict[str, str]:

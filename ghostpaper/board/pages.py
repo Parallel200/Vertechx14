@@ -1,15 +1,19 @@
 """The board's own page: uploads, leak tracing and the log, on this computer only."""
 
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from ghostpaper.attribution.confidence import attribute_leak
 from ghostpaper.attribution.matcher import LeakMatcher
 from ghostpaper.bank import Bank, load_questions, make_bank
+from ghostpaper.board.accepted import AcceptedRecords
+from ghostpaper.board.uploads import centre_label
 from ghostpaper.exam_folder import BoardFolder
 from ghostpaper.integrity.audit import AuditLog, read_events
 from ghostpaper.integrity.commitment import prove, verify_assignment
@@ -18,6 +22,11 @@ from ghostpaper.localweb import local_pages, read_form
 from ghostpaper.profile import load_profile
 
 SHOWN = 20
+
+
+def _cell(text: str) -> str:
+    """Stop a spreadsheet from running sheet text as a formula."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 class LeakDesk:
@@ -71,9 +80,14 @@ def load_exam_bank(directory: Path) -> Bank:
 
 
 def create_pages(
-    board: BoardFolder, *, audit: AuditLog, translog: TransparencyLog, bank: Bank | None = None
+    board: BoardFolder,
+    *,
+    audit: AuditLog,
+    translog: TransparencyLog,
+    accepted: AcceptedRecords,
+    bank: Bank | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Ghost Paper board page", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel200 board page", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).resolve().parent / "templates")
     leaks = LeakDesk(board, bank if bank is not None else load_exam_bank(board.path))
 
@@ -98,6 +112,23 @@ def create_pages(
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
         return page(request)
+
+    @app.get("/answers.csv")
+    def answers() -> Response:
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["centre", "slot", "candidate_id", "paper_id", "version", "question_id", "answer"])
+        for sheet in accepted.sheets():
+            row = [
+                centre_label(sheet["centre"]),
+                sheet["slot"],
+                sheet["candidate_id"],
+                _cell(sheet["paper_id"]),
+            ]
+            for qid, answer in sorted(sheet["answers"].items()):
+                writer.writerow([*row, sheet["version"], _cell(qid), answer or ""])
+        headers = {"Content-Disposition": 'attachment; filename="answers.csv"'}
+        return Response(output.getvalue(), media_type="text/csv", headers=headers)
 
     @app.post("/leak", response_class=HTMLResponse)
     def trace_leak(request: Request, form: Annotated[dict[str, str], Depends(read_form)]) -> HTMLResponse:

@@ -57,7 +57,7 @@ def desk_transport(address: str) -> Callable:
 
 
 def create_app(holder: Holder, *, send: Callable, now: Callable[[], datetime] = _utc_now) -> FastAPI:
-    app = FastAPI(title="Ghost Paper holder", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel200 holder", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).resolve().parent / "templates")
     profile = load_profile()
     # The page fetches the schedule so an early approval can be refused without a desk request.

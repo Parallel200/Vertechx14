@@ -197,18 +197,24 @@ def test_setup_page_refuses_bad_folder_names(client, name):
     assert "<script>" not in result.text
 
 
-def test_setup_page_upload_and_one_time_pins(client, tmp_path):
+def test_setup_page_upload_never_shows_pins(client, tmp_path):
     contents = SAMPLE_QUESTIONS.read_bytes()
     form = form_for(client, extension=".csv", questions=base64.urlsafe_b64encode(contents).decode())
     result = post(client, form)
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
-    assert re.search(r"C001</th><td>\d{6}</td><td>\d{6}</td>", result.text)
+    assert re.search(r"C001</th><td>P0001</td><td>Locked</td>", result.text)
+    slips = sorted((tmp_path / "exam" / "pin-slips").iterdir())
+    assert [slip.name for slip in slips] == ["C001-official-1.txt", "C001-official-2.txt"]
+    for slip in slips:
+        assert slip.stat().st_mode & 0o077 == 0
+        pin = re.search(r"PIN (\d{6})", slip.read_text()).group(1)
+        assert pin not in result.text
     assert 'class="header-context">Exam body › Exam SAMPLE1</span>' in result.text
     assert '<h1 class="state-approved">Exam created</h1>' in result.text
-    assert "Write these down now. They are not stored and cannot be shown again." in result.text
+    assert "This screen never shows questions or PINs." in result.text
     main, details = result.text.split("<details>", 1)
-    assert "<th>Centre</th><th>PIN 1</th><th>PIN 2</th>" in main
+    assert "<th>Centre</th><th>Paper</th><th>Status</th>" in main
     assert str(tmp_path / "exam") not in main and "uv run" not in main
     assert str(tmp_path / "exam") in details.split("</details>", 1)[0] and "uv run" in details
     assert (tmp_path / "exam" / "board" / "questions.csv").read_bytes() == contents

@@ -1,1 +1,1 @@
-"""Offline demo screens for Ghost Paper."""
+"""Offline demo screens for Parallel200."""

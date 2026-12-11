@@ -194,7 +194,7 @@ def _approval_post(request: Request) -> bool | None:
 
 
 def create_app(desk: ReleaseDesk) -> FastAPI:
-    app = FastAPI(title="Ghost Paper release desk", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel200 release desk", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).resolve().parent / "templates", post_allowed=_approval_post)
     Form = Annotated[dict[str, str], Depends(read_form)]
 

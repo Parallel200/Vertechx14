@@ -213,21 +213,45 @@ def test_terminal_serves_its_stylesheet(make_terminal):
     assert response.content == TERMINAL_CSS.read_bytes()
 
 
-def test_waiting_page_shows_the_hub_reason(terminal_key):
-    reason = "The exam has not started"
-
+@pytest.mark.parametrize(
+    ("status", "reason"), [(503, "The exam has not started"), (403, "terminal is not registered")]
+)
+def test_waiting_page_shows_the_hub_reason(terminal_key, status, reason):
     def send(address, path, body):
-        return 503, {"detail": reason}
+        return status, {"detail": reason}
 
     terminal = TestClient(create_app(CANDIDATE, terminal_key, "hub", send=send))
     response = terminal.get("/", headers={"Accept": "text/html"})
-    assert response.status_code == 503
+    assert response.status_code == status
     assert '<link rel="stylesheet" href="/style.css">' in response.text
     assert not re.search(r"https?://", response.text, re.IGNORECASE)
     assert "<style" not in response.text
     assert 'class="state-waiting"' in response.text
     assert "The exam is not ready" in response.text
+    assert f"Candidate {CANDIDATE}" in response.text
     assert reason in response.text
+    assert "Try again" in response.text
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["terminal did not boot the approved image", "terminal files do not match the approved manifest"],
+)
+def test_pc_refusal_page_shows_the_hub_reason(terminal_key, reason):
+    def send(address, path, body):
+        if path == "/terminal/challenge":
+            return 200, {"nonce": "00" * 32}
+        return 403, {"detail": reason}
+
+    machine_id = "a1b2c3d4e5f6"
+    terminal = TestClient(create_app(machine_id, terminal_key, "hub", send=send))
+    response = terminal.get("/", headers={"Accept": "text/html"})
+    assert response.status_code == 403
+    assert 'class="state-refused"' in response.text
+    assert "<h1>This PC is refused</h1>" in response.text
+    assert "It did not start the approved exam system, so no paper was sent." in response.text
+    assert f"<small>{reason}</small>" in response.text
+    assert "Candidate" not in response.text and machine_id not in response.text
     assert "Try again" in response.text
 
 
