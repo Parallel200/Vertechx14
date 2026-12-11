@@ -23,6 +23,7 @@ from ghostpaper.integrity.translog import TransparencyLog
 from ghostpaper.localweb import LOCAL_NAMES, local_pages, read_form
 from ghostpaper.profile import Profile, load_profile
 from ghostpaper.release.code import code_to_words, encode_code
+from ghostpaper.release.phone import CallSettings, call_in_background
 from ghostpaper.release.shares import (
     TIME_SERVICE,
     TRUSTEE,
@@ -60,7 +61,12 @@ class ReleaseDesk:
     """Approvals are saved in `release.json` as holder names and times, never as shares."""
 
     def __init__(
-        self, exam_folder: Path, *, profile: Profile | None = None, now: Callable[[], datetime] = _utc_now
+        self,
+        exam_folder: Path,
+        *,
+        profile: Profile | None = None,
+        now: Callable[[], datetime] = _utc_now,
+        on_publish: Callable[[str, "Published"], None] | None = None,
     ) -> None:
         self.profile = profile or load_profile()
         self.board = load_board(exam_folder)
@@ -69,6 +75,7 @@ class ReleaseDesk:
         self.translog = TransparencyLog(self.board.translog)
         self.path = exam_folder / "release.json"
         self.now = now
+        self.on_publish = on_publish
         self._lock = Lock()
         self.releases: dict[str, dict[str, str]] = {MAIN: {}}
         if self.path.exists():
@@ -109,6 +116,7 @@ class ReleaseDesk:
 
     def approve(self, key: str, share: Share) -> None:
         """Accept one holder's share and publish when both thresholds are met."""
+        just_published = False
         with self._lock:
             if key not in self.releases:
                 raise ValueError("unknown release")
@@ -138,8 +146,11 @@ class ReleaseDesk:
                     translog=self.translog,
                     contingency_centre=None if key == MAIN else int(key[1:]),
                 )
+                just_published = True
             self._save({**self.releases, key: updated})
             self._shares[key] = received
+        if just_published and self.on_publish is not None:
+            self.on_publish(key, self.published(key))
 
     def published(self, key: str) -> Published | None:
         slot, exam = release_slot(key), self.info.exam
@@ -277,10 +288,27 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8070)
     args = parser.parse_args()
     try:
-        desk = ReleaseDesk(args.exam)
+        calls = CallSettings.from_env()
+    except ValueError as exc:
+        parser.error(str(exc))
+    on_publish = None
+    if calls is not None:
+
+        def on_publish(key: str, published: Published) -> None:
+            if key == MAIN:
+                call_in_background(calls, desk.info.exam, published.words)
+
+    try:
+        desk = ReleaseDesk(args.exam, on_publish=on_publish)
     except (OSError, ValueError, KeyError) as exc:
         parser.error(f"cannot open the exam folder: {exc}")
     print(f"Release desk: http://127.0.0.1:{args.port}")
+    if calls is None:
+        print("Release calls: off (Twilio settings not set)")
+    else:
+        print(
+            f"Release calls: on, {len(calls.to_numbers)} number(s) will be called when the main release opens"
+        )
     uvicorn.run(create_app(desk), host="127.0.0.1", port=args.port, log_level="warning")
 
 
