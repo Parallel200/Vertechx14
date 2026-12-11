@@ -101,7 +101,7 @@ def boot(work: Path, disk: Path, hub: str, shots: Path):
         command += ["-chardev", f"socket,id=tpm,path={control}", "-tpmdev", "emulator,id=tpm0,chardev=tpm"]
         command += ["-device", "tpm-crb,tpmdev=tpm0", "-netdev", network]
         command += ["-device", "virtio-net-pci,netdev=lan", "-device", "virtio-rng-pci"]
-        command += ["-device", "VGA,edid=on,xres=1280,yres=720", "-device", "virtio-keyboard-pci"]
+        command += ["-device", "VGA,edid=on,xres=1920,yres=1080", "-device", "virtio-keyboard-pci"]
         command += ["-device", "virtio-tablet-pci", "-qmp", f"unix:{control_socket},server=on,wait=off"]
         process = subprocess.Popen(command)  # noqa: S603
         deadline = time.monotonic() + verified.BOOT_SECONDS

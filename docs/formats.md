@@ -378,7 +378,7 @@ status 1 if the available trustees fall short or the roster is invalid.
 
 `python -m ghostpaper.setup exam/` writes this folder. `ghostpaper/exam_folder.py` reads it with
 `load_board(exam)`, `load_holders(exam)` and `load_centre(exam / "centres" / "C042")`. Setup sees every paper,
-key and share, so run it on an offline machine. Give each holder and centre only its own files. Move each
+key, share and PIN, so run it on an offline machine. Give each holder and centre only its own files. Move each
 candidate key to its own exam PC, then delete the setup copy. Recreate exam folders made before
 PIN-based device key encryption was introduced.
 
@@ -388,6 +388,7 @@ exam/board/                   board.key board.pub papers.json assignments.json c
                               commitment.json share-hashes.json keys.json translog.jsonl tls/board-ca.{pem,key}
 exam/holders/                 trustee-1..5.json  time-service-1..3.json
 exam/terminals/C042/          C042-001.key
+exam/pin-slips/               C042-official-1.txt C042-official-2.txt
 exam/centres/C042/            exam.json board.pub device-key.json hub.key terminal-manifest.json
                               package.json manifest.json contingency/{package,manifest}.json
                               tls/{board-ca.pem,hub.pem,hub.key} terminals/C042-001.pub
@@ -398,7 +399,8 @@ exam/centres/C042/            exam.json board.pub device-key.json hub.key termin
 | `*.key`, `*.pub` outside `tls/` | Raw 32-byte Ed25519 keys |
 | `tls/` | Keys and certificates in PEM format |
 | `holders/*.json` | `group` (0 trustee, 1 time service), `index`, and `shares`: slot number to share in hex |
-| `device-key.json` | Version, Argon2id parameters, and hex-encoded salt, nonce and ciphertext. Both PINs derive the AES-GCM key that encrypts the X25519 private key, with the centre number and format version authenticated. Setup shows the PINs once |
+| `device-key.json` | Version, Argon2id parameters, and hex-encoded salt, nonce and ciphertext. Both PINs derive the AES-GCM key that encrypts the X25519 private key, with the centre number and format version authenticated. Setup never shows the PINs |
+| `pin-slips/*.txt` | One PIN per official. Hand each official only their own slip, then delete the setup copy |
 | `share-hashes.json` | Slot number to the holder hashes that are also in every signed manifest |
 | `package.json`, `manifest.json` | Output of `seal`. The centre's main paper is slot 1 |
 | `contingency/` | The centre's reserve paper, slot 2. It needs its own release |
@@ -470,7 +472,11 @@ The board page is on `127.0.0.1:8060`. It lists accepted and rejected uploads an
 leaked questions to see which paper they fit, which centre held it, and whether that matches the assignment
 commitment. A reserve paper can belong to several centres, so the page lists them all.
 
-Limits: the page has no accounts, so anyone using this computer can open it. The board reads the registered keys
+**Download answers** saves every accepted answer as `answers.csv` with the columns `centre`, `slot`, `candidate_id`,
+`paper_id`, `version`, `question_id` and `answer`. An empty `answer` means the candidate left it blank. The board stores
+accepted sheets with their signatures in `accepted.sqlite`. It does not mark them.
+
+Limits: the page has no accounts, so anyone using this computer can open it and download the answers. The board reads the registered keys
 once, when it starts.
 
 ## Question file (CSV)

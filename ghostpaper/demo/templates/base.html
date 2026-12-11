@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ pages[page][1] }} · Ghost Paper demo</title>
+  <title>{{ pages[page][1] }} · Parallel200 demo</title>
   <link rel="stylesheet" href="{{ request.url_for('static', path='demo.css').path }}">
 </head>
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/">Ghost Paper</a>
+      <a class="brand" href="/">Parallel200</a>
       <nav aria-label="Demo pages">
         {% for key, (url, label) in pages.items() %}
           <a href="{{ url }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>

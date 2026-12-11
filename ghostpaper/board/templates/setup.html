@@ -2,32 +2,33 @@
 {% block title %}Set up an exam{% endblock %}
 {% block head %}<script src="/static/setup.js" defer></script>{% endblock %}
 {% block breadcrumb %}Exam body{% if exam %} › Exam {{ exam }}{% endif %}{% endblock %}
-{% block status %}{{ 'Exam created' if pins else 'Preparing an exam' }}{% endblock %}
+{% block status %}{{ 'Exam created' if assignments else 'Preparing an exam' }}{% endblock %}
 {% block sidebar %}
   <h2>Setup workflow</h2>
   <ol class="task-nav">
-    {% if pins %}<li><span class="task-check" aria-label="Done">✓</span>Configure exam</li>
+    {% if assignments %}<li><span class="task-check" aria-label="Done">✓</span>Configure exam</li>
     {% else %}<li aria-current="step">Configure exam</li>{% endif %}
-    <li{% if pins %} aria-current="step"{% endif %}>Record centre PINs</li>
+    <li{% if assignments %} aria-current="step"{% endif %}>Hand out files and PIN slips</li>
   </ol>
 {% endblock %}
 {% block main %}
-    {% if pins %}
+    {% if assignments %}
       <h1 class="state-approved">Exam created</h1>
       <section class="sheet">
       <div class="sheet-body">
-      <p><strong>Write these down now. They are not stored and cannot be shown again.</strong></p>
+      <p><strong>Every paper is locked. This screen never shows questions or PINs.</strong></p>
       <div class="table-wrap"><table>
-        <thead><tr><th>Centre</th><th>PIN 1</th><th>PIN 2</th></tr></thead>
+        <thead><tr><th>Centre</th><th>Paper</th><th>Status</th></tr></thead>
         <tbody>
-          {% for centre, pair in pins.items() %}
-          <tr><th scope="row">{{ centre }}</th><td>{{ pair[0] }}</td><td>{{ pair[1] }}</td></tr>
+          {% for row in assignments %}
+          <tr><th scope="row">{{ row.centre_id }}</th><td>{{ row.paper_id }}</td><td>Locked</td></tr>
           {% endfor %}
         </tbody>
       </table></div>
       <details>
         <summary>Details</summary>
         <p>Folder <code class="message">{{ folder }}</code></p>
+        <p>Each official gets only their own slip from <code>pin-slips</code>. Delete the setup copy after handing everything out.</p>
         <h2>Start the board, release desk and first centre</h2>
         <p>Run each command in its own terminal.</p>
         <pre>GHOSTPAPER_PROFILE={{ quoted_profile }} uv run python -m ghostpaper.board {{ quoted_folder }}
@@ -85,19 +86,19 @@ GHOSTPAPER_PROFILE={{ quoted_profile }} uv run python -m ghostpaper.hub --centre
     {% endif %}
 {% endblock %}
 {% block explanation %}
-  {% if pins %}
-  <p>Setup has created the exam files. Papers are encrypted per centre, and each centre has its own pair of PINs.</p>
-  <p>Record both PINs for each centre now. Staff will need both to open that centre’s encrypted device key.</p>
+  {% if assignments %}
+  <p>Setup has created the exam files. Each paper is encrypted for one centre.</p>
+  <p>Each centre has two PINs, one for each of two officials. Every PIN is on its own slip and is not shown here.</p>
   {% else %}
   <p>Choose the profile, start time and centre sizes. Setup uses these to prepare the exam files.</p>
-  <p>Papers are encrypted per centre. Setup shows the two PINs for each centre after it creates the exam.</p>
+  <p>Papers are encrypted per centre. Setup writes each centre PIN on its own slip and never shows it.</p>
   {% endif %}
 {% endblock %}
 {% block facts %}
-  {% if pins %}
+  {% if assignments %}
   <dl class="key-facts">
     <dt>Exam</dt><dd>{{ exam }}</dd>
-    <dt>Centres</dt><dd>{{ pins|length }}</dd>
+    <dt>Centres</dt><dd>{{ assignments|length }}</dd>
   </dl>
   {% endif %}
 {% endblock %}

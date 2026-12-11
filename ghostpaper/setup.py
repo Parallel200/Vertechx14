@@ -60,6 +60,18 @@ def _write(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
 
 
+def write_pin_slips(folder: Path, pins: dict[str, Pins]) -> Path:
+    """Write one slip per official, so no screen shows a PIN and nobody is handed both."""
+    slips = folder / "pin-slips"
+    slips.mkdir(mode=0o700)
+    for label, pair in pins.items():
+        for number, pin in enumerate(pair, start=1):
+            slip = slips / f"{label}-official-{number}.txt"
+            slip.touch(mode=0o600)
+            slip.write_text(f"{label} official {number}\nPIN {pin}\n", encoding="utf-8")
+    return slips
+
+
 def build_papers(bank: Bank, profile: Profile, centres: int) -> list[dict]:
     """Generate papers until the fairness gate passes.
 
@@ -241,6 +253,7 @@ def setup(
         pins = build(staging, profile, centres, candidates, starts_at, bank=bank)
         if folder.exists() or folder.is_symlink():
             raise ValueError(f"{folder} already exists; choose a new folder")
+        write_pin_slips(staging, pins)
         staging.rename(folder)
     return pins
 
@@ -316,7 +329,7 @@ def start_time(text: str) -> datetime:
 
 def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
     """Serve the localhost exam setup form."""
-    app = FastAPI(title="Ghost Paper setup", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Parallel200 setup", docs_url=None, redoc_url=None, openapi_url=None)
     templates = local_pages(app, Path(__file__).with_name("board") / "templates")
     base_dir = base_dir.resolve()
     build_lock = Lock()
@@ -343,7 +356,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
         response.set_cookie(CSRF_COOKIE, token, httponly=True, samesite="strict")
         return response
 
-    def create_exam(form: dict[str, str]) -> tuple[Path, dict[str, Pins], str]:
+    def create_exam(form: dict[str, str]) -> tuple[Path, list[dict], str]:
         name = form.get("folder", "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
             raise ValueError("Use a simple exam folder name with letters, digits, underscores or hyphens.")
@@ -376,7 +389,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
                 questions = Path(directory) / f"questions{suffix.lower()}"
                 questions.write_bytes(contents)
             with build_lock:
-                pins = setup(
+                setup(
                     folder,
                     centres=centres,
                     candidates=candidates,
@@ -384,7 +397,8 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
                     profile=profile,
                     questions=questions,
                 )
-        return folder, pins, profile.exam.id
+        assignments = json.loads((folder / "board" / "assignments.json").read_text(encoding="utf-8"))
+        return folder, assignments, profile.exam.id
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -406,7 +420,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
         if not token or not compare_digest(supplied.encode(), token.encode()):
             return render(request, 403, error="Invalid setup token. Open the form again.")
         try:
-            folder, pins, exam = await run_in_threadpool(create_exam, form)
+            folder, assignments, exam = await run_in_threadpool(create_exam, form)
         except (OSError, RuntimeError, ValueError) as exc:
             reason = str(exc)
             if isinstance(exc, OSError):
@@ -422,7 +436,7 @@ def create_setup_page(base_dir: Path = Path("exams")) -> FastAPI:
             request,
             exam=exam,
             folder=folder,
-            pins=pins,
+            assignments=assignments,
             quoted_folder=shlex.quote(str(folder)),
             quoted_profile=shlex.quote(str(folder / "board" / "profile.toml")),
             quoted_centre=shlex.quote(str(folder / "centres" / "C001")),
@@ -471,7 +485,7 @@ def main() -> int:
     try:
         profile = load_profile(args.profile)
         centres = args.centres if args.centres is not None else profile.centres.count
-        pins = setup(
+        setup(
             args.folder,
             centres=centres,
             candidates=args.candidates,
@@ -482,12 +496,10 @@ def main() -> int:
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Setup failed: {exc}", file=sys.stderr)
         return 1
-    print("PINs for the two officials at each centre. They are shown once and not stored.")
-    for label, (first, second) in pins.items():
-        print(f"  {label}  {first}  {second}")
-    print(f"\n{profile.exam.id}: {centres} centres, each with its own sealed paper, in {args.folder}")
+    print(f"{profile.exam.id}: {centres} centres, each with its own sealed paper, in {args.folder}")
     print(f"Time services may release from {args.start.isoformat()}")
     print(
+        f"PINs are not shown. Give each official only their own slip from {args.folder / 'pin-slips'}.\n"
         "Next: give each holder and centre only its own files. "
         "Move each candidate key to its own exam PC. Then delete this copy."
     )

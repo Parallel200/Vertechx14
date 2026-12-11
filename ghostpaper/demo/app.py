@@ -80,7 +80,7 @@ def create_app(*, directory: Path | None = None, scenario: Scenario | None = Non
         yield
 
     app = FastAPI(
-        title="Ghost Paper demo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+        title="Parallel200 demo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(env=Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True))

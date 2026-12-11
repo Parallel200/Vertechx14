@@ -51,7 +51,7 @@ def certificate(
 
 def create_board_ca() -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
     key = ec.generate_private_key(ec.SECP256R1())
-    return key, certificate(key, "Ghost Paper Board CA").sign(key, hashes.SHA256())
+    return key, certificate(key, "Parallel200 Board CA").sign(key, hashes.SHA256())
 
 
 def issue_hub_certificate(
