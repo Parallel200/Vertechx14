@@ -2,6 +2,17 @@
 
 Parallel200 addresses early exam-paper leaks and disputes over which answers a centre submitted. It generates balanced per-centre papers, seals them for release, and checks uploads against signed close records. Leak matching can identify a paper that fits the evidence. See the exam-day flow and threat model below.
 
+## Start here
+
+| Guide | What it covers |
+|---|---|
+| [Try it](#run-one-exam) | Run a sample exam on one laptop |
+| [Deployment by role](docs/deployment.md) | Set up each computer and run a centre without internet |
+| [Testing](docs/testing.md) | Environments, attack checks, benchmarks and limits |
+| [Presentation](presentation/README.md) | Demo video, pitch and supporting documents |
+| [Financial report](presentation/financial-report.md) | Assumed price, costs and payback |
+| [Threat model](#threat-model) | Threats, defences and evidence |
+
 ## What you can check in five minutes
 
 To use the system yourself, follow [Run one exam](#run-one-exam). For finished examples of each check, run `uv run python -m ghostpaper.demo` and open http://127.0.0.1:8090.
@@ -57,7 +68,7 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 | Swapped or rogue terminal | Someone replacing terminal hardware or software | Verified-boot mode checks a fresh TPM quote against the registered key and approved measurement, binding the sheet signing key. The board re-checks the quote when it receives the sheet. The terminal authenticates the hub over TLS using the board CA. | [Boot tests](tests/test_boot_check.py), [TLS tests](tests/test_tls.py) |
 | Modified hub software (AWS only) | Someone who changes the hub image | AWS KMS releases the hub's device key only to a machine that booted the approved image. In the recorded run it refused the same image with one line added. The unlock step does not use this key yet. | [Recorded run](docs/kms-release.md) |
 | Rewritten history or deleted log entries | Log operator | Witnesses retain checkpoint state and require a consistency proof before signing a successor. Auditors can compare against a saved authenticated head. | [Witness tests](tests/test_translog.py) |
-| Fake leak used to frame a centre | Someone submitting fabricated or misleading evidence | Attribution can abstain. The claim check verifies the assignment proof and reports “fits committed paper X” on a fit. A fit gives a lead about the paper. | [Attribution notes](docs/attribution.md), [claim checks](tests/test_confidence.py#L185) |
+| Fake leak used to frame a centre | Someone submitting fabricated or misleading evidence | Attribution can abstain. The claim check verifies the assignment proof and reports “fits committed paper X” on a fit. A fit gives a lead about the paper. | [Attribution guide](docs/attribution.md), [claim checks](tests/test_confidence.py#L185) |
 | Network outage at release | Link failure or disruption | A centre with a prepositioned package can enter the 17-word code and unlock locally. The code carries the reconstructed secret. | `/release`, [release tests](tests/test_release.py#L150) |
 | Uneven papers | Misconfigured or manipulated generation | The gate checks topic counts, a setter cap of 6, a main-paper pairwise overlap cap of 8, and a 0.5-mark expected-score spread limit at abilities −1, 0 and +1. | [Profile](profiles/vertechx14.toml#L21), `/fairness` |
 
@@ -69,8 +80,8 @@ See [data formats](docs/formats.md), the [terminal OS](os/README.md), and the [a
 
 ## Known limits
 
-- The default bank is synthetic. The web demo uses the readable sample bank with five main papers per seed plus contingency papers. The evaluation uses simulated leaks. The fairness gate measures expected scores under the model. See [demo notes](docs/demo.md) and [evaluation limits](docs/evaluation/report.md#limits).
-- Each held-out split had 7 false accusations in 440 simulated cases (1.6%, Wilson 95% interval 0.77%–3.25%). All were shared-question-only or setter-memory cases. A fit cannot establish who leaked a paper. See [evaluation results](docs/evaluation/report.md) and [attribution notes](docs/attribution.md).
+- The default bank is synthetic. The web demo uses the readable sample bank with five main papers per seed plus contingency papers. The evaluation uses simulated leaks. The fairness gate measures expected scores under the model. See [demo guide](docs/demo.md) and [evaluation limits](docs/evaluation/report.md#limits).
+- Each held-out split had 7 false accusations in 440 simulated cases (1.6%, Wilson 95% interval 0.77%–3.25%). All were shared-question-only or setter-memory cases. A fit cannot establish who leaked a paper. See [evaluation results](docs/evaluation/report.md) and [attribution guide](docs/attribution.md).
 - With the readable sample and the same matcher thresholds, false accusations rose to 16 of 440 (3.6%) in Test A and 17 of 440 (3.9%) in Test B. See the [sample evaluation](docs/evaluation/sample/report.md).
 - If both external trustees are unavailable, valid checkpoints pause. Witnesses can detect a rewrite relative to retained history. A checkpoint covers recorded events only. See [checkpoint format](docs/formats.md#transparency-log).
 - Boot checks cover what started. A runtime compromise can escape them. The file-check fallback trusts the terminal’s reported measurement and can be fooled by a terminal that controls its signing key. The terminal's verified-boot demo uses a software TPM. The AWS hub test used NitroTPM, but its instances are deleted and its key does not yet take part in unlocking. See [terminal OS limits](os/README.md#limits), [AWS run limits](docs/kms-release.md#what-this-does-not-show) and [file-check limits](os/README.md#file-check-fallback).
@@ -174,8 +185,10 @@ Run `scripts/e2e.sh` on Linux with `unshare`, `ip`, and permission to create use
 | `ghostpaper/demo/` | Web demo pages |
 | `deploy/`, `compose.yaml` | Docker Compose and Terraform deployment |
 | `os/` | Terminal OS image |
-| `docs/` | Formats, demo, attribution, evaluation and [benchmark results](docs/benchmark.md) |
-| `scripts/` | Demo and benchmark scripts |
+| `docs/` | [Deployment by role](docs/deployment.md), [testing](docs/testing.md), formats and evaluation |
+| `presentation/` | [Demo video, pitch and financial report](presentation/README.md) |
+| `scripts/` | End-to-end, demo and benchmark commands |
+| `tests/` | Automated checks |
 
 ## Credits
 
